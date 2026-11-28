@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.GoogleTimelineImporter
+import dev.lhpalma.walkerias.data.PlaceNamer
+import dev.lhpalma.walkerias.domain.YearSummary
+import dev.lhpalma.walkerias.domain.YearSummaryCalculator
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.DayStats
@@ -16,7 +19,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -33,25 +38,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
 
     val selectedDay = MutableStateFlow(LocalDate.now())
-    val shownMonth = MutableStateFlow(YearMonth.now())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val dayStats: StateFlow<DayStats> = selectedDay
         .flatMapLatest { dao.observeDay(it.toEpochDay()) }
         .map { StatsCalculator.compute(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayStats.EMPTY)
-
-    /** Distância por dia do mês mostrado no Histórico. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val monthDistances: StateFlow<Map<LocalDate, Double>> = shownMonth
-        .flatMapLatest { ym ->
-            dao.observeRange(ym.atDay(1).toEpochDay(), ym.atEndOfMonth().toEpochDay())
-        }
-        .map { points ->
-            points.groupBy { it.day }.mapKeys { LocalDate.ofEpochDay(it.key) }
-                .mapValues { StatsCalculator.compute(it.value).distanceMeters }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Dias que têm algum ponto gravado, para o calendário. */
     val daysWithData: StateFlow<Set<LocalDate>> = dao.observeDayCounts()
@@ -61,26 +53,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Ano mostrado no seletor de dia e a distância de cada dia dele (para o mapa de calor). */
     val pickerYear = MutableStateFlow(LocalDate.now().year)
 
+    private val timeline = ctx.app.database.timelineDao()
+
+    private fun range(y: Int) = LocalDate.of(y, 1, 1).toEpochDay() to LocalDate.of(y, 12, 31).toEpochDay()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val pickerYearDistances: StateFlow<Map<LocalDate, Double>> = pickerYear
         .flatMapLatest { y ->
-            dao.observeRange(LocalDate.of(y, 1, 1).toEpochDay(), LocalDate.of(y, 12, 31).toEpochDay())
-        }
-        .map { points ->
-            points.groupBy { it.day }.mapKeys { LocalDate.ofEpochDay(it.key) }
-                .mapValues { StatsCalculator.compute(it.value).distanceMeters }
+            val (f, t) = range(y)
+            combine(dao.observeRange(f, t), timeline.observeSegments(f, t)) { pts, segs ->
+                YearSummaryCalculator.dayDistances(pts, segs)
+            }
         }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Ano mostrado no Histórico e o resumo dele. */
+    val historyYear = MutableStateFlow(LocalDate.now().year)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val historySummary: StateFlow<YearSummary?> = historyYear
+        .flatMapLatest { y ->
+            val (f, t) = range(y)
+            val (pf, pt) = range(y - 1)
+            combine(
+                dao.observeRange(f, t), timeline.observeSegments(f, t), timeline.observeVisits(f, t),
+                dao.observeRange(pf, pt), timeline.observeSegments(pf, pt),
+            ) { pts, segs, visits, prevPts, prevSegs ->
+                val prev = YearSummaryCalculator.dayDistances(prevPts, prevSegs).values.sum().takeIf { it > 0 }
+                YearSummaryCalculator.compute(y, pts, segs, visits, prev)
+            }.transformLatest { summary ->
+                emit(summary)
+                emit(withPlaceNames(summary))
+            }
+        }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun showHistoryYear(year: Int) { historyYear.value = year }
+
+    /** Busca bairro e cidade dos lugares e do ponto mais distante (com cache no banco). */
+    private suspend fun withPlaceNames(s: YearSummary): YearSummary = s.copy(
+        places = s.places.map { p -> PlaceNamer.name(ctx, p.lat, p.lon)?.let { p.copy(area = it.area, city = it.city) } ?: p },
+        farthest = s.farthest?.let { f -> PlaceNamer.name(ctx, f.lat, f.lon)?.let { f.copy(city = it.city ?: it.area) } ?: f },
+    )
 
     fun showPickerYear(year: Int) { pickerYear.value = year }
 
     fun selectDay(day: LocalDate) { selectedDay.value = minOf(day, LocalDate.now()) }
     fun shiftDay(delta: Long) = selectDay(selectedDay.value.plusDays(delta))
-    fun shiftMonth(delta: Long) {
-        val next = shownMonth.value.plusMonths(delta)
-        if (!next.isAfter(YearMonth.now())) shownMonth.value = next
-    }
 
     val demoRunning = DemoWalker.running
     val demoProgress = DemoWalker.progress
@@ -115,6 +136,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearImported() = viewModelScope.launch {
         dao.deleteBySource(dev.lhpalma.walkerias.data.PointSource.GOOGLE)
+        timeline.deleteSegmentsBySource(dev.lhpalma.walkerias.data.PointSource.GOOGLE)
+        timeline.deleteVisitsBySource(dev.lhpalma.walkerias.data.PointSource.GOOGLE)
         importStatus.value = "Dados importados do Google apagados."
         WidgetUpdater.refreshNow(ctx)
     }
@@ -124,7 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val yesterday = LocalDate.now().minusDays(1)
         DemoWalker.generateDay(ctx, yesterday)
         selectedDay.value = yesterday
-        shownMonth.value = YearMonth.from(yesterday)
+        historyYear.value = yesterday.year
     }
 
     fun startTracking() = TrackingService.start(ctx)
@@ -138,6 +161,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteHistory() = viewModelScope.launch {
         dao.deleteAll()
+        timeline.deleteAllSegments()
+        timeline.deleteAllVisits()
         WidgetUpdater.refreshNow(ctx)
     }
 

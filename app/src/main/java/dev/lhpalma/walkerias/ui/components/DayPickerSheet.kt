@@ -55,17 +55,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val pt = Locale.forLanguageTag("pt-BR")
-private val MONTHS = listOf("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
-private val NO_DATA = Color(0xFF16191B)
-private val LEVELS = listOf(NO_DATA, Color(0xFF3A3F44), Color(0xFF7A8187), Color(0xFFEDEDED))
-
-/** 0 = sem dado, 1 = menos de 10 km, 2 = menos de 30 km, 3 = 30 km ou mais. */
-private fun level(hasData: Boolean, meters: Double?): Int = when {
-    !hasData -> 0
-    meters == null || meters < 10_000 -> 1
-    meters < 30_000 -> 2
-    else -> 3
-}
+private val MONTHS = MONTH_LABELS
+private val LEVELS = HEAT_LEVELS
+private fun level(hasData: Boolean, meters: Double?) = heatLevel(hasData, meters)
 
 /**
  * Seletor de dia no estilo do app: barra de atividade por ano no topo, mapa de calor do
@@ -93,8 +85,6 @@ fun DayPickerSheet(
     LaunchedEffect(year) { onYearShown(year) }
 
     val perYear = remember(daysWithData) { daysWithData.groupingBy { it.year }.eachCount() }
-    val firstYear = perYear.keys.minOrNull() ?: today.year
-    val years = (firstYear..today.year).toList()
 
     fun monthHas(y: Int, m: Int): Boolean {
         val ym = YearMonth.of(y, m)
@@ -140,35 +130,7 @@ fun DayPickerSheet(
 
             // 1 · Barra de atividade por ano
             Text("ANO · BARRA = DIAS REGISTRADOS", style = Walkerias.label, modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 6.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val colW = maxOf(36.dp, maxWidth / years.size)
-                Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)), verticalAlignment = Alignment.Bottom) {
-                    years.forEach { y ->
-                        val n = perYear[y] ?: 0
-                        val on = y == year
-                        Column(
-                            Modifier.width(colW).height(84.dp)
-                                .semantics { selected = on; contentDescription = "$y, $n dias registrados" }
-                                .clickable(role = Role.Tab) { selectYear(y) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            Text(n.toString(), style = Walkerias.small.copy(fontSize = 9.sp))
-                            Spacer(Modifier.height(2.dp))
-                            Box(
-                                Modifier.fillMaxWidth(0.62f).height((52 * n / 366f).coerceAtLeast(3f).dp)
-                                    .background(if (on) Walkerias.Text else Walkerias.LineStrong)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "'" + (y % 100).toString().padStart(2, '0'),
-                                style = Walkerias.pixel.copy(fontSize = 10.sp, color = if (on) Walkerias.Bg else Walkerias.Muted),
-                                modifier = Modifier.background(if (on) Walkerias.Text else Color.Transparent).padding(horizontal = 2.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            YearActivityBar(perYear = perYear, selected = year, onSelect = { selectYear(it) })
 
             // 2 · Mapa de calor do ano
             val yearKm = yearDistances.filterKeys { it.year == year }.values.sum()
@@ -176,48 +138,11 @@ fun DayPickerSheet(
                 Text("$year · ${perYear[year] ?: 0} DIAS", style = Walkerias.label, modifier = Modifier.weight(1f))
                 Text("~${Format.km(yearKm)} km no ano", style = Walkerias.small.copy(fontSize = 10.sp))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                (1..12).forEach { m ->
-                    val ym = YearMonth.of(year, m)
-                    val any = monthHas(year, m)
-                    val on = m == month
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .background(if (on) Walkerias.PanelHi else Color.Transparent)
-                            .border(1.dp, if (on) Walkerias.LineStrong else Color.Transparent)
-                            .clickable(enabled = any, role = Role.Button) { month = m; day = null }
-                            .semantics { contentDescription = "${MONTHS[m - 1]} $year" + if (any) "" else ", sem registro" }
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            MONTHS[m - 1], style = Walkerias.pixel.copy(fontSize = 9.sp, color = if (any) Walkerias.TextSoft else Color(0xFF3A3F44)),
-                            modifier = Modifier.width(26.dp)
-                        )
-                        // 31 quadradinhos desenhados de uma vez (mais leve que 31 componentes).
-                        Canvas(Modifier.weight(1f).aspectRatio(31f / 1.05f)) {
-                            val gap = 2.dp.toPx()
-                            val cell = (size.width - gap * 30) / 31
-                            for (d in 1..ym.lengthOfMonth()) {
-                                val date = ym.atDay(d)
-                                if (date.isAfter(today)) continue
-                                val lv = level(date in daysWithData, yearDistances[date])
-                                val x = (d - 1) * (cell + gap)
-                                drawRect(LEVELS[lv], Offset(x, 0f), Size(cell, cell))
-                                if (on && d == day) {
-                                    drawRect(
-                                        Walkerias.Accent, Offset(x - 1.5f, -1.5f), Size(cell + 3f, cell + 3f),
-                                        style = Stroke(width = 2.dp.toPx())
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Legend("sem dado", NO_DATA, border = true); Legend("<10", LEVELS[1]); Legend("<30", LEVELS[2]); Legend("30+ km", LEVELS[3])
-            }
+            YearHeatmap(
+                year = year, daysWithData = daysWithData, dayMeters = yearDistances,
+                selectedMonth = month, selectedDay = day, onMonth = { month = it; day = null }
+            )
+            HeatLegend(Modifier.padding(top = 6.dp))
 
             // 3 · Dias do mês em tamanho de toque
             val ym = YearMonth.of(year, month)
@@ -275,10 +200,3 @@ fun DayPickerSheet(
         }
     }
 }
-
-@Composable
-private fun Legend(text: String, color: Color, border: Boolean = false) {
-    Text(text, style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(start = 6.dp, end = 4.dp))
-    Box(Modifier.size(9.dp).background(color).then(if (border) Modifier.border(1.dp, Color(0xFF22262A)) else Modifier))
-}
-

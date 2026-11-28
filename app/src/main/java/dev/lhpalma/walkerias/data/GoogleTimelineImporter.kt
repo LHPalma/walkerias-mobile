@@ -41,16 +41,23 @@ object GoogleTimelineImporter {
     /** Pontos sem precisão informada (trajetos do Timeline) ganham este valor. */
     private const val DEFAULT_ACCURACY = 20f
 
+    /** Deslocamentos e visitas lidos do arquivo, além dos pontos. */
+    private class Extras {
+        val segments = ArrayList<ActivitySegment>(16_000)
+        val visits = ArrayList<Visit>(16_000)
+    }
+
     suspend fun import(context: Context, uri: Uri): Result = withContext(Dispatchers.IO) {
         val raw = ArrayList<TrackPoint>(64_000)
+        val extras = Extras()
         val input = context.contentResolver.openInputStream(uri)
             ?: error("Não foi possível abrir o arquivo.")
         input.use { stream ->
             JsonReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
                 reader.isLenient = true
                 when (reader.peek()) {
-                    JsonToken.BEGIN_OBJECT -> readRoot(reader, raw)
-                    JsonToken.BEGIN_ARRAY -> readSegmentArray(reader, raw)
+                    JsonToken.BEGIN_OBJECT -> readRoot(reader, raw, extras)
+                    JsonToken.BEGIN_ARRAY -> readSegmentArray(reader, raw, extras)
                     else -> error("Arquivo não parece ser um export do Google Maps.")
                 }
             }
@@ -67,9 +74,14 @@ object GoogleTimelineImporter {
             .distinctBy { it.timestamp }
         val skipped = raw.map { it.day }.toSet().count { it in appDays }
 
+        val timeline = db.timelineDao()
         db.withTransaction {
             dao.deleteBySource(PointSource.GOOGLE)
             points.chunked(2_000).forEach { dao.insertAll(it) }
+            timeline.deleteSegmentsBySource(PointSource.GOOGLE)
+            timeline.deleteVisitsBySource(PointSource.GOOGLE)
+            extras.segments.filter { it.day !in appDays }.chunked(2_000).forEach { timeline.insertSegments(it) }
+            extras.visits.filter { it.day !in appDays }.chunked(2_000).forEach { timeline.insertVisits(it) }
         }
         val days = points.map { it.day }.toSortedSet()
         Result(
@@ -83,11 +95,11 @@ object GoogleTimelineImporter {
 
     // ---- Leitura ---------------------------------------------------------------------
 
-    private fun readRoot(r: JsonReader, out: MutableList<TrackPoint>) {
+    private fun readRoot(r: JsonReader, out: MutableList<TrackPoint>, extras: Extras) {
         r.beginObject()
         while (r.hasNext()) {
             when (r.nextName()) {
-                "semanticSegments" -> readSegmentArray(r, out)
+                "semanticSegments" -> readSegmentArray(r, out, extras)
                 "rawSignals" -> readArrayOfObjects(r) { addRawSignal(it, out) }
                 "locations" -> readArrayOfObjects(r) { addTakeoutRecord(it, out) }
                 else -> r.skipValue()
@@ -96,8 +108,8 @@ object GoogleTimelineImporter {
         r.endObject()
     }
 
-    private fun readSegmentArray(r: JsonReader, out: MutableList<TrackPoint>) =
-        readArrayOfObjects(r) { addSegment(it, out) }
+    private fun readSegmentArray(r: JsonReader, out: MutableList<TrackPoint>, extras: Extras) =
+        readArrayOfObjects(r) { addSegment(it, out, extras) }
 
     private inline fun readArrayOfObjects(r: JsonReader, onItem: (Map<String, Any?>) -> Unit) {
         r.beginArray()
@@ -134,7 +146,7 @@ object GoogleTimelineImporter {
 
     // ---- Conversão -------------------------------------------------------------------
 
-    private fun addSegment(seg: Map<String, Any?>, out: MutableList<TrackPoint>) {
+    private fun addSegment(seg: Map<String, Any?>, out: MutableList<TrackPoint>, extras: Extras) {
         val start = seg.str("startTime")?.let(::parseTime)
         val end = seg.str("endTime")?.let(::parseTime)
 
@@ -164,6 +176,14 @@ object GoogleTimelineImporter {
             if (start != null && end != null) {
                 val mid = start.plusSeconds((end.toEpochSecond() - start.toEpochSecond()) / 2)
                 listOf(start, mid, end).forEach { out += point(ll, it, 10f, 0f) }
+                extras.visits += Visit(
+                    startMillis = start.toInstant().toEpochMilli(),
+                    endMillis = end.toInstant().toEpochMilli(),
+                    day = start.toLocalDate().toEpochDay(),
+                    lat = ll.first, lon = ll.second,
+                    semanticType = cand?.get("semanticType") as? String,
+                    placeId = cand?.get("placeId") as? String,
+                )
             }
         }
 
@@ -173,6 +193,17 @@ object GoogleTimelineImporter {
             val b = act.latLngField("end")
             if (a != null && start != null) out += point(a, start, DEFAULT_ACCURACY, null)
             if (b != null && end != null) out += point(b, end, DEFAULT_ACCURACY, null)
+            val meters = act["distanceMeters"] as? Double
+            if (start != null && end != null && meters != null) {
+                val type = (act["topCandidate"] as? Map<*, *>)?.get("type") as? String
+                extras.segments += ActivitySegment(
+                    startMillis = start.toInstant().toEpochMilli(),
+                    endMillis = end.toInstant().toEpochMilli(),
+                    day = start.toLocalDate().toEpochDay(),
+                    distanceMeters = meters,
+                    mode = type ?: "UNKNOWN",
+                )
+            }
         }
     }
 

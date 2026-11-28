@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -72,9 +73,16 @@ interface TrackDao {
     suspend fun deleteBySourceAndDay(source: String, day: Long)
 }
 
-@Database(entities = [TrackPoint::class], version = 1, exportSchema = true)
+@Database(
+    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class],
+    version = 2,
+    exportSchema = true,
+    // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
+    abstract fun timelineDao(): TimelineDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null
