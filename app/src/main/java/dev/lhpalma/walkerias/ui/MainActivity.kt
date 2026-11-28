@@ -45,6 +45,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val distances by vm.monthDistances.collectAsStateWithLifecycle()
     val demoRunning by vm.demoRunning.collectAsStateWithLifecycle()
     val demoProgress by vm.demoProgress.collectAsStateWithLifecycle()
+    val importing by vm.importing.collectAsStateWithLifecycle()
+    val importStatus by vm.importStatus.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -91,6 +93,10 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onGenerateYesterday = { vm.generateYesterday(); tab = Tab.HOJE },
                     onLiveDemo = { vm.startDemo(); tab = Tab.HOJE },
                     demoRunning = demoRunning,
+                    onImportGoogle = vm::importGoogle,
+                    onClearImported = { vm.clearImported() },
+                    importing = importing,
+                    importStatus = importStatus,
                 )
             }
         }

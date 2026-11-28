@@ -65,6 +65,9 @@ interface TrackDao {
     @Query("DELETE FROM track_points WHERE source = :source")
     suspend fun deleteBySource(source: String)
 
+    @Query("SELECT DISTINCT day FROM track_points WHERE source = :source")
+    suspend fun daysWithSource(source: String): List<Long>
+
     @Query("DELETE FROM track_points WHERE source = :source AND day = :day")
     suspend fun deleteBySourceAndDay(source: String, day: Long)
 }

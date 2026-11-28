@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.Format
@@ -96,6 +97,7 @@ fun HojeScreen(
                     demoRunning -> "SIMULANDO ${(demoProgress * 100).toInt()}%"
                     stats.isEmpty && settings.trackingEnabled -> "AGUARDANDO O 1º PONTO"
                     stats.isEmpty -> "VOCÊ ESTÁ AQUI"
+                    stats.path.any { it.source == PointSource.GOOGLE } -> "GOOGLE · ${stats.path.size} PONTOS"
                     else -> "${stats.path.size} PONTOS"
                 }
                 Text(

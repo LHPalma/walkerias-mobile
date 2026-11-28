@@ -31,6 +31,7 @@ Depois de instalar, segure na tela inicial › Widgets › **Walkerias · rota d
 | Widget: retrato do mapa gerado a cada 15 min ou ao gravar | `widget/` |
 | Telas: Hoje, Histórico, Ajustes e Ativar (permissões) | `ui/` |
 | Simulação de caminhada (debug) | `location/DemoWalker.kt` |
+| Importação do Google Maps | `data/GoogleTimelineImporter.kt` |
 
 ### Modos do mapa
 
@@ -50,7 +51,19 @@ O widget segue o mesmo modo, a não ser que "Usar o mesmo modo no widget" esteja
   Reconhecimento de atividade (andando/parado) fica para depois.
 - **Play Store:** localização em segundo plano passa por uma revisão rígida do Google.
   Para uso pessoal, instalar o APK direto resolve.
-- **Lugares e importação do Google Timeline** ficam para depois.
+- **Lugares** (dar nome às paradas) fica para depois.
+
+## Importar do Google Maps
+
+Em Ajustes › Importar, escolha o arquivo exportado da Linha do tempo
+(no celular: Configurações › Localização › Serviços de localização › Linha do tempo ›
+Exportar dados). O app lê trajetos, visitas e deslocamentos (e as posições brutas,
+quando existem) e grava tudo com a origem `google`.
+
+- Dias que o próprio app já gravou ficam com a gravação do app.
+- Importar de novo substitui a importação anterior, sem duplicar.
+- O Timeline guarda em média um ponto a cada 10 min, então as rotas importadas
+  saem mais retas que as gravadas pelo app.
 
 ## Créditos
 

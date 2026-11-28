@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.GoogleTimelineImporter
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.DayStats
@@ -64,6 +65,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun startDemo() { selectedDay.value = LocalDate.now(); DemoWalker.start(ctx) }
     fun stopDemo() = DemoWalker.stop()
     fun clearDemo() = viewModelScope.launch { DemoWalker.clear(ctx) }
+
+    /** Mensagem da importação do Google (null = nada em andamento ou feito). */
+    val importStatus = MutableStateFlow<String?>(null)
+    val importing = MutableStateFlow(false)
+
+    fun importGoogle(uri: android.net.Uri) = viewModelScope.launch {
+        importing.value = true
+        importStatus.value = "Importando… arquivos grandes levam alguns segundos."
+        importStatus.value = try {
+            val r = GoogleTimelineImporter.import(ctx, uri)
+            val fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+            buildString {
+                append("${r.points} pontos em ${r.days} dias")
+                if (r.firstDay != null && r.lastDay != null) append(" (${r.firstDay.format(fmt)} a ${r.lastDay.format(fmt)})")
+                append(".")
+                if (r.skippedDays > 0) append(" ${r.skippedDays} dia(s) ignorado(s) por já terem gravação do app.")
+            }
+        } catch (e: Exception) {
+            "Não deu para importar: ${e.message ?: "arquivo inválido"}"
+        } finally {
+            importing.value = false
+        }
+        WidgetUpdater.refreshNow(ctx)
+    }
+
+    fun clearImported() = viewModelScope.launch {
+        dao.deleteBySource(dev.lhpalma.walkerias.data.PointSource.GOOGLE)
+        importStatus.value = "Dados importados do Google apagados."
+        WidgetUpdater.refreshNow(ctx)
+    }
 
     /** Debug: gera a caminhada de exemplo no dia de ontem e abre esse dia. */
     fun generateYesterday() = viewModelScope.launch {

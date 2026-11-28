@@ -1,5 +1,7 @@
 package dev.lhpalma.walkerias.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +62,14 @@ fun AjustesScreen(
     onGenerateYesterday: () -> Unit = {},
     onLiveDemo: () -> Unit = {},
     demoRunning: Boolean = false,
+    onImportGoogle: (android.net.Uri) -> Unit = {},
+    onClearImported: () -> Unit = {},
+    importing: Boolean = false,
+    importStatus: String? = null,
 ) {
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportGoogle(uri)
+    }
     var confirmDelete by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -117,6 +126,31 @@ fun AjustesScreen(
             Text("Apagar histórico", style = Walkerias.body, modifier = Modifier.weight(1f))
             Text(">", style = Walkerias.small)
         }
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("IMPORTAR", Modifier.padding(bottom = 8.dp))
+        Text(
+            "Traga seu histórico do Google Maps. No celular: Configurações › Localização › Serviços de localização › Linha do tempo › Exportar dados.",
+            style = Walkerias.small, modifier = Modifier.padding(bottom = 10.dp)
+        )
+        BlockButton(
+            if (importing) "IMPORTANDO…" else "IMPORTAR DO GOOGLE MAPS",
+            onClick = { pickFile.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+            enabled = !importing, modifier = Modifier.fillMaxWidth()
+        )
+        if (importStatus != null) {
+            Text(importStatus, style = Walkerias.body.copy(fontSize = 12.sp, color = Walkerias.TextSoft), modifier = Modifier.padding(top = 8.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClearImported),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Apagar dados importados", style = Walkerias.body)
+                Text("remove só o que veio do Google", style = Walkerias.small)
+            }
+            Text(">", style = Walkerias.small)
+        }
+
         Spacer(Modifier.height(20.dp))
         SectionLabel("DEBUG", Modifier.padding(bottom = 8.dp))
         Text(
