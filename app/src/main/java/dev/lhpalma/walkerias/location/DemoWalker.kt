@@ -2,6 +2,7 @@ package dev.lhpalma.walkerias.location
 
 import android.content.Context
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.TrackPoint
 import dev.lhpalma.walkerias.domain.StatsCalculator
@@ -67,6 +68,7 @@ object DemoWalker {
                 val dao = app.database.trackDao()
                 val today = LocalDate.now().toEpochDay()
                 dao.deleteBySourceAndDay(PointSource.DEMO, today)
+                app.database.timelineDao().deleteSegmentsOfDay(today, PointSource.DEMO)
                 val steps = buildSteps()
                 val total = steps.sumOf { it.dtMillis }
                 var t = System.currentTimeMillis() - total
@@ -87,6 +89,7 @@ object DemoWalker {
                 }
             } finally {
                 _running.value = false
+                ModeRepository.detectDay(context, LocalDate.now().toEpochDay())
                 WidgetUpdater.refreshNow(context)
             }
         }
@@ -97,9 +100,7 @@ object DemoWalker {
      * começando às 08:30. Substitui uma simulação anterior desse mesmo dia.
      */
     suspend fun generateDay(context: Context, date: LocalDate) {
-        val dao = context.app.database.trackDao()
         val day = date.toEpochDay()
-        dao.deleteBySourceAndDay(PointSource.DEMO, day)
         var t = date.atTime(8, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val points = buildSteps().map { step ->
             t += step.dtMillis
@@ -111,7 +112,25 @@ object DemoWalker {
                 source = PointSource.DEMO,
             )
         }
-        dao.insertAll(points)
+        replaceDay(context, day, points)
+    }
+
+    /**
+     * Debug: um dia com vários meios de transporte (a pé, ônibus na Paulista, metrô sem sinal
+     * do Paraíso à Sé, a pé) a partir das 07:40, para testar a detecção.
+     */
+    suspend fun generateCommuteDay(context: Context, date: LocalDate) {
+        val day = date.toEpochDay()
+        val start = date.atTime(7, 40).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        replaceDay(context, day, SyntheticDay.commute(start, day, seed = Random.nextInt()))
+    }
+
+    private suspend fun replaceDay(context: Context, day: Long, points: List<TrackPoint>) {
+        val db = context.app.database
+        db.trackDao().deleteBySourceAndDay(PointSource.DEMO, day)
+        db.timelineDao().deleteSegmentsOfDay(day, PointSource.DEMO)
+        db.trackDao().insertAll(points)
+        ModeRepository.detectDay(context, day)
         WidgetUpdater.refreshNow(context)
     }
 
@@ -123,6 +142,7 @@ object DemoWalker {
     suspend fun clear(context: Context) {
         stop()
         context.app.database.trackDao().deleteBySource(PointSource.DEMO)
+        context.app.database.timelineDao().deleteSegmentsBySource(PointSource.DEMO)
         WidgetUpdater.refreshNow(context)
     }
 

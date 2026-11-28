@@ -21,6 +21,7 @@ import com.google.android.gms.location.Priority
 import dev.lhpalma.walkerias.R
 import dev.lhpalma.walkerias.WalkeriasApp
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.TrackPoint
 import dev.lhpalma.walkerias.domain.Format
 import dev.lhpalma.walkerias.domain.StatsCalculator
@@ -56,6 +57,7 @@ class TrackingService : LifecycleService() {
         lifecycleScope.launch {
             app.settings.setTrackingEnabled(true)
             requestUpdates()
+            MotionHints.register(this@TrackingService)
             refreshTodayDistance()
             WidgetUpdater.refreshNow(this@TrackingService)
         }
@@ -107,6 +109,7 @@ class TrackingService : LifecycleService() {
             val now = System.currentTimeMillis()
             if (now - lastWidgetRefresh > WIDGET_REFRESH_MS) {
                 lastWidgetRefresh = now
+                ModeRepository.detectDay(this@TrackingService, point.day)
                 WidgetUpdater.refreshNow(this@TrackingService)
             }
         }
@@ -143,7 +146,9 @@ class TrackingService : LifecycleService() {
 
     private fun stopTracking() {
         fused.removeLocationUpdates(callback)
+        MotionHints.unregister(this)
         lifecycleScope.launch {
+            ModeRepository.detectDay(this@TrackingService, java.time.LocalDate.now().toEpochDay())
             app.settings.setTrackingEnabled(false)
             WidgetUpdater.refreshNow(this@TrackingService)
             ServiceCompat.stopForeground(this@TrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)

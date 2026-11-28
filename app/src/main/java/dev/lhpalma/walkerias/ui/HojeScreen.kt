@@ -41,7 +41,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lhpalma.walkerias.data.ActivitySegment
 import dev.lhpalma.walkerias.data.PointSource
+import dev.lhpalma.walkerias.domain.Modes
+import dev.lhpalma.walkerias.domain.Stop
+import dev.lhpalma.walkerias.domain.YearSummaryCalculator
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.Format
@@ -75,9 +90,15 @@ fun HojeScreen(
     onPickDay: (LocalDate) -> Unit = {},
     yearDistances: Map<LocalDate, Double> = emptyMap(),
     onPickerYear: (Int) -> Unit = {},
+    segments: List<ActivitySegment> = emptyList(),
+    onCorrectSegment: (Long, String) -> Unit = { _, _ -> },
 ) {
     val isToday = day == LocalDate.now()
     var showPicker by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<ActivitySegment?>(null) }
+    editing?.let { seg ->
+        ModeSheet(current = seg.mode, onPick = { onCorrectSegment(seg.id, it); editing = null }, onDismiss = { editing = null })
+    }
     if (showPicker) {
         DayPickerSheet(
             initial = day, daysWithData = daysWithData, yearDistances = yearDistances,
@@ -175,8 +196,13 @@ fun HojeScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (segments.isNotEmpty()) {
+                SectionLabel("MEIOS DE TRANSPORTE", Modifier.padding(bottom = 6.dp))
+                ModeChips(segments)
+                Spacer(Modifier.height(14.dp))
+            }
             SectionLabel("LINHA DO TEMPO", Modifier.padding(bottom = 6.dp))
-            Timeline(stats, isToday && settings.trackingEnabled)
+            Timeline(stats, segments, isToday && settings.trackingEnabled, onEdit = { editing = it })
             Spacer(Modifier.height(16.dp))
             Text("Mapa © OpenStreetMap · OpenFreeMap", style = Walkerias.small.copy(fontSize = 9.sp))
             Spacer(Modifier.height(16.dp))
@@ -184,24 +210,134 @@ fun HojeScreen(
     }
 }
 
+private sealed class TimelineEvent(val time: Long) {
+    class Segment(val seg: ActivitySegment) : TimelineEvent(seg.startMillis)
+    class StopEv(val index: Int, val stop: Stop) : TimelineEvent(stop.startMillis)
+}
+
 @Composable
-private fun Timeline(stats: DayStats, live: Boolean) {
-    if (stats.isEmpty) {
+private fun Timeline(stats: DayStats, segments: List<ActivitySegment>, live: Boolean, onEdit: (ActivitySegment) -> Unit) {
+    if (stats.isEmpty && segments.isEmpty()) {
         Text("Sem registros.", style = Walkerias.small)
         return
     }
-    TimelineRow(marker = { Box(Modifier.size(8.dp).border(1.5.dp, Walkerias.Text)) }, title = "Início do dia", time = stats.first!!.timestamp.hhmm())
-    stats.stops.forEachIndexed { i, stop ->
-        TimelineRow(
-            marker = { Box(Modifier.size(7.dp).rotate(45f).border(1.5.dp, Walkerias.Text)) },
-            title = "Parada ${i + 1} · ${Format.duration(stop.durationMillis)}",
-            time = "${stop.startMillis.hhmm()}–${stop.endMillis.hhmm()}",
-        )
+    val first = stats.first?.timestamp ?: segments.first().startMillis
+    val last = stats.last?.timestamp ?: segments.last().endMillis
+    TimelineRow(marker = { Box(Modifier.size(8.dp).border(1.5.dp, Walkerias.Text)) }, title = "Início do dia", time = first.hhmm())
+    val events = (segments.map { TimelineEvent.Segment(it) } +
+        stats.stops.mapIndexed { i, s -> TimelineEvent.StopEv(i, s) }).sortedBy { it.time }
+    events.forEach { ev ->
+        when (ev) {
+            is TimelineEvent.Segment -> SegmentRow(ev.seg) { onEdit(ev.seg) }
+            is TimelineEvent.StopEv -> TimelineRow(
+                marker = { Box(Modifier.size(7.dp).rotate(45f).border(1.5.dp, Walkerias.Text)) },
+                title = "Parada ${ev.index + 1} · ${Format.duration(ev.stop.durationMillis)}",
+                time = "${ev.stop.startMillis.hhmm()}–${ev.stop.endMillis.hhmm()}",
+            )
+        }
     }
     if (live) {
         TimelineRow(marker = { Box(Modifier.size(8.dp).background(Walkerias.Accent, CircleShape)) }, title = "Em movimento", time = "agora", accent = true)
     } else {
-        TimelineRow(marker = { Box(Modifier.size(8.dp).background(Walkerias.Text)) }, title = "Último ponto", time = stats.last!!.timestamp.hhmm())
+        TimelineRow(marker = { Box(Modifier.size(8.dp).background(Walkerias.Text)) }, title = "Último ponto", time = last.hhmm())
+    }
+}
+
+/** Sigla de 3 letras de cada meio, para a etiqueta da linha do tempo. */
+private fun modeTag(mode: String) = when (mode) {
+    Modes.WALKING, "ON_FOOT" -> "PÉ"
+    Modes.RUNNING -> "COR"
+    Modes.CYCLING, "ON_BICYCLE" -> "BIK"
+    Modes.BUS -> "BUS"
+    Modes.SUBWAY -> "MET"
+    Modes.TRAIN, "IN_TRAM" -> "TRM"
+    Modes.CAR, "IN_TAXI" -> "CAR"
+    Modes.MOTORCYCLE -> "MOT"
+    Modes.VEHICLE -> "VEI"
+    else -> "···"
+}
+
+@Composable
+private fun SegmentRow(seg: ActivitySegment, onClick: () -> Unit) {
+    val unsure = seg.confidence < 0.6f && !seg.manual
+    val label = YearSummaryCalculator.modeLabel(seg.mode) + if (unsure) "?" else ""
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Corrigir meio de transporte", onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(width = 34.dp, height = 18.dp)
+                .border(1.dp, if (unsure) Walkerias.Muted else Walkerias.Text)
+                .background(if (seg.manual) Walkerias.PanelHi else Walkerias.Bg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(modeTag(seg.mode), style = Walkerias.pixel.copy(fontSize = 9.sp, color = if (unsure) Walkerias.Muted else Walkerias.Text))
+        }
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = Walkerias.body.copy(fontSize = 12.sp))
+            Text(
+                "${Format.km(seg.distanceMeters)} km · ${Format.duration(seg.endMillis - seg.startMillis)}" +
+                    if (seg.manual) " · corrigido" else if (unsure) " · toque para corrigir" else "",
+                style = Walkerias.small.copy(fontSize = 10.sp)
+            )
+        }
+        Text("${seg.startMillis.hhmm()}–${seg.endMillis.hhmm()}", style = Walkerias.small.copy(fontSize = 12.sp))
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Walkerias.LineSoft))
+}
+
+/** Quilômetros por meio de transporte no dia. */
+@Composable
+private fun ModeChips(segments: List<ActivitySegment>) {
+    val totals = segments.groupBy { YearSummaryCalculator.modeLabel(it.mode) }
+        .mapValues { e -> e.value.sumOf { it.distanceMeters } }
+        .toList().sortedByDescending { it.second }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        totals.forEach { (label, m) ->
+            Text(
+                "$label ${Format.km(m)} KM",
+                style = Walkerias.pixel.copy(fontSize = 10.sp),
+                modifier = Modifier.border(1.dp, Walkerias.Line).padding(horizontal = 8.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSheet(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RectangleShape,
+        containerColor = Walkerias.Panel,
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.drawBehind { drawRect(Walkerias.Text, size = Size(size.width, 2.dp.toPx())) }
+                .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 24.dp).navigationBarsPadding()
+                .selectableGroup()
+        ) {
+            SectionLabel("COMO FOI ESSE TRECHO?", Modifier.padding(bottom = 10.dp))
+            Modes.CHOICES.forEach { mode ->
+                val selected = mode == current
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton) { onPick(mode) }
+                        .border(1.dp, if (selected) Walkerias.Text else Color.Transparent)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(modeTag(mode), style = Walkerias.pixel.copy(fontSize = 10.sp, color = Walkerias.TextSoft), modifier = Modifier.size(width = 40.dp, height = 14.dp))
+                    Text(YearSummaryCalculator.modeLabel(mode), style = Walkerias.body, modifier = Modifier.weight(1f))
+                    if (selected) Text("ATUAL", style = Walkerias.small.copy(fontSize = 10.sp))
+                }
+            }
+        }
     }
 }
 

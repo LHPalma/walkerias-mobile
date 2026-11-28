@@ -20,6 +20,11 @@ object Permissions {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             granted(context, Manifest.permission.POST_NOTIFICATIONS)
 
+    /** Sensores de movimento (Activity Recognition). Antes do Android 10 vem junto na instalação. */
+    fun hasActivity(context: Context) =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            granted(context, Manifest.permission.ACTIVITY_RECOGNITION)
+
     fun ignoresBatteryOptimizations(context: Context): Boolean {
         val pm = context.getSystemService(PowerManager::class.java)
         return pm.isIgnoringBatteryOptimizations(context.packageName)

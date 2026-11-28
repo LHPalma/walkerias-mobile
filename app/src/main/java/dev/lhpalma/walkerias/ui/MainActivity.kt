@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.lhpalma.walkerias.location.MotionHints
 import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.ui.components.Tab
 import dev.lhpalma.walkerias.ui.components.TabBar
@@ -49,6 +50,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val historyYear by vm.historyYear.collectAsStateWithLifecycle()
     val historySummary by vm.historySummary.collectAsStateWithLifecycle()
     val importStatus by vm.importStatus.collectAsStateWithLifecycle()
+    val redetecting by vm.redetecting.collectAsStateWithLifecycle()
+    val daySegments by vm.daySegments.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -81,6 +84,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onPickDay = vm::selectDay,
                     yearDistances = yearDistances,
                     onPickerYear = vm::showPickerYear,
+                    segments = daySegments,
+                    onCorrectSegment = vm::correctSegment,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,
@@ -107,6 +112,10 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onClearImported = { vm.clearImported() },
                     importing = importing,
                     importStatus = importStatus,
+                    onGenerateCommute = { vm.generateCommute(); tab = Tab.HOJE },
+                    onRedetect = { vm.redetectAll() },
+                    redetecting = redetecting,
+                    onMotionGranted = { if (settings.trackingEnabled) MotionHints.register(context) },
                 )
             }
         }

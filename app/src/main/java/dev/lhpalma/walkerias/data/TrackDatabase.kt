@@ -74,11 +74,12 @@ interface TrackDao {
 }
 
 @Database(
-    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class],
-    version = 2,
+    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class],
+    version = 3,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao

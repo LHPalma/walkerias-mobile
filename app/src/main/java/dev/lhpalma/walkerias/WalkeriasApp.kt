@@ -3,12 +3,14 @@ package dev.lhpalma.walkerias
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.SettingsRepository
 import dev.lhpalma.walkerias.data.TrackDatabase
 import dev.lhpalma.walkerias.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 
 class WalkeriasApp : Application() {
@@ -23,6 +25,8 @@ class WalkeriasApp : Application() {
         MapLibre.getInstance(this)
         createChannels()
         WidgetUpdater.schedulePeriodic(this)
+        // Detecta o meio de transporte dos dias que ainda não foram processados.
+        appScope.launch { ModeRepository.backfill(this@WalkeriasApp) }
     }
 
     private fun createChannels() {

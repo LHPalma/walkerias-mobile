@@ -58,7 +58,8 @@ object YearSummaryCalculator {
      * a distância calculada a partir dos pontos gravados.
      */
     fun dayDistances(points: List<TrackPoint>, segments: List<ActivitySegment>): Map<LocalDate, Double> {
-        val segByDay = segments.groupBy { it.day }.mapValues { e -> e.value.sumOf { it.distanceMeters } }
+        // Só os trechos do Google: os detectados pelo app saem dos próprios pontos.
+        val segByDay = segments.filter { it.source == PointSource.GOOGLE }.groupBy { it.day }.mapValues { e -> e.value.sumOf { it.distanceMeters } }
         val ptsByDay = points.groupBy { it.day }
         val days = ptsByDay.keys + segByDay.keys
         return days.associate { d ->

@@ -1,5 +1,6 @@
 package dev.lhpalma.walkerias.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -7,9 +8,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** Um deslocamento com meio de transporte (vem do Timeline do Google: a pé, ônibus, metrô…). */
+/**
+ * Um deslocamento com meio de transporte. Vem do Timeline do Google ou da detecção do próprio
+ * app (source "app"/"demo"), que grava a confiança e respeita as correções manuais.
+ */
 @Entity(tableName = "activity_segments", indices = [Index("day")])
 data class ActivitySegment(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -21,6 +26,23 @@ data class ActivitySegment(
     /** Tipo como o Google grava: WALKING, IN_BUS, IN_SUBWAY… */
     val mode: String,
     val source: String = PointSource.GOOGLE,
+    /** 0..1. O Google não informa: fica 1. */
+    @ColumnInfo(defaultValue = "1.0") val confidence: Float = 1f,
+    /** Corrigido à mão: a detecção automática não sobrescreve. */
+    @ColumnInfo(defaultValue = "0") val manual: Boolean = false,
+)
+
+/**
+ * Evento da Activity Transition API: o Android avisa quando você começa (enter) ou para (exit)
+ * de andar, correr, pedalar, estar num veículo ou ficar parado.
+ */
+@Entity(tableName = "motion_hints", indices = [Index("timestamp")])
+data class MotionHintEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    /** STILL, WALKING, RUNNING, BICYCLE ou VEHICLE. */
+    val type: String,
+    val enter: Boolean,
 )
 
 /** Uma visita a um lugar (parada), com o tipo que o Google inferiu (HOME, WORK…). */
@@ -71,6 +93,34 @@ interface TimelineDao {
 
     @Query("SELECT * FROM visits WHERE day BETWEEN :from AND :to ORDER BY startMillis")
     fun observeVisits(from: Long, to: Long): Flow<List<Visit>>
+
+    @Query("SELECT * FROM activity_segments WHERE day = :day AND source = :source ORDER BY startMillis")
+    suspend fun segmentsOf(day: Long, source: String): List<ActivitySegment>
+
+    @Query("DELETE FROM activity_segments WHERE day = :day AND source = :source AND manual = 0")
+    suspend fun deleteAutoSegments(day: Long, source: String)
+
+    @Query("DELETE FROM activity_segments WHERE day = :day AND source = :source")
+    suspend fun deleteSegmentsOfDay(day: Long, source: String)
+
+    @Query("SELECT DISTINCT day FROM activity_segments WHERE source = :source")
+    suspend fun daysWithSegments(source: String): List<Long>
+
+    /** Correção manual do meio de transporte. */
+    @Query("UPDATE activity_segments SET mode = :mode, manual = 1, confidence = 1.0 WHERE id = :id")
+    suspend fun correctMode(id: Long, mode: String)
+
+    @Update
+    suspend fun updateSegment(segment: ActivitySegment)
+
+    @Insert
+    suspend fun insertHints(items: List<MotionHintEntity>)
+
+    @Query("SELECT * FROM motion_hints WHERE timestamp BETWEEN :from AND :to ORDER BY timestamp")
+    suspend fun hintsBetween(from: Long, to: Long): List<MotionHintEntity>
+
+    @Query("DELETE FROM motion_hints")
+    suspend fun deleteAllHints()
 
     @Query("SELECT * FROM place_names WHERE `key` = :key")
     suspend fun placeName(key: String): PlaceName?

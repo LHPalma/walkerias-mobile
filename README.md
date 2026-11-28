@@ -1,4 +1,4 @@
-# Walkerias (v1)
+# Walkerias
 
 App Android com widget que mostra no mapa a rota que você fez no dia. O mapa usa prédios
 reais do OpenStreetMap levantados em 3D, em tons de cinza. A única cor é a posição atual.
@@ -32,6 +32,8 @@ Depois de instalar, segure na tela inicial › Widgets › **Walkerias · rota d
 | Telas: Hoje, Histórico, Ajustes e Ativar (permissões) | `ui/` |
 | Simulação de caminhada (debug) | `location/DemoWalker.kt` |
 | Importação do Google Maps | `data/GoogleTimelineImporter.kt` |
+| Detecção do meio de transporte (a pé, bike, veículo, metrô) | `domain/ModeDetector.kt`, `data/ModeRepository.kt` |
+| Sensores de movimento do Android (Activity Transition API) | `location/MotionHints.kt` |
 
 ### Modos do mapa
 
@@ -64,6 +66,28 @@ quando existem) e grava tudo com a origem `google`.
 - Importar de novo substitui a importação anterior, sem duplicar.
 - O Timeline guarda em média um ponto a cada 10 min, então as rotas importadas
   saem mais retas que as gravadas pelo app.
+
+## Meio de transporte
+
+O app separa cada viagem do dia em trechos e dá um meio de transporte a cada um, só com
+regras (a mesma linha do trackintel, Dawarich e GeoPulse):
+
+1. Corta o dia nas paradas longas (10 min num raio de 80 m).
+2. Rotula cada intervalo entre pontos como "a pé" ou "sobre rodas" pela velocidade
+   suavizada (mediana em ±75 s, histerese entre 8,3 e 10 km/h).
+3. Se os sensores de movimento estão liberados (Ajustes › Meio de transporte), as dicas
+   do Android têm prioridade: um ônibus parado no trânsito continua veículo.
+4. Limpa os ruídos: espirro de GPS vira a pé; semáforo ou ponto de até 3 min no meio de
+   um trecho de veículo continua veículo. As bordas são ajustadas para o ônibus começar
+   quando sai do ponto.
+5. Classifica pelo percentil 95 da velocidade, mediana, tempo parado e buracos de sinal.
+   Sinal que some por minutos numa velocidade de trilho vira **metrô**.
+
+Ônibus × carro × trem fica como **VEÍCULO** por enquanto (próxima etapa: cruzar com
+linhas de trilho, estações e pontos de ônibus do OpenStreetMap). Toque num trecho da
+linha do tempo para corrigir; a correção não é sobrescrita quando o dia é reprocessado.
+
+Para testar sem sair de casa: Ajustes › Debug › **Gerar ônibus + metrô de ontem**.
 
 ## Créditos
 

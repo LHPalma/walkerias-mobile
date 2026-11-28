@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.ActivitySegment
 import dev.lhpalma.walkerias.data.GoogleTimelineImporter
+import dev.lhpalma.walkerias.data.ModeRepository
+import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.PlaceNamer
 import dev.lhpalma.walkerias.domain.YearSummary
 import dev.lhpalma.walkerias.domain.YearSummaryCalculator
@@ -20,6 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.flowOn
@@ -33,6 +39,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ctx = application
     private val dao = ctx.app.database.trackDao()
     private val repo = ctx.app.settings
+    private val timeline = ctx.app.database.timelineDao()
 
     val settings: StateFlow<Settings> =
         repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
@@ -45,6 +52,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .map { StatsCalculator.compute(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayStats.EMPTY)
 
+    /** Trechos com meio de transporte do dia mostrado (Google ou detectados pelo app). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val daySegments: StateFlow<List<ActivitySegment>> = selectedDay
+        .flatMapLatest { timeline.observeSegments(it.toEpochDay(), it.toEpochDay()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        // Detecta o meio de transporte do dia aberto sempre que chegam pontos novos.
+        @OptIn(ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
+        selectedDay
+            .flatMapLatest { d -> dao.observeDay(d.toEpochDay()).map { pts -> d to pts } }
+            .debounce(1_500)
+            .onEach { (d, pts) ->
+                if (pts.any { it.source == PointSource.APP || it.source == PointSource.DEMO }) {
+                    ModeRepository.detectDay(ctx, d.toEpochDay())
+                }
+            }
+            .flowOn(kotlinx.coroutines.Dispatchers.Default)
+            .launchIn(viewModelScope)
+    }
+
+    fun correctSegment(id: Long, mode: String) = viewModelScope.launch { timeline.correctMode(id, mode) }
+
     /** Dias que têm algum ponto gravado, para o calendário. */
     val daysWithData: StateFlow<Set<LocalDate>> = dao.observeDayCounts()
         .map { list -> list.map { LocalDate.ofEpochDay(it.day) }.toSet() }
@@ -53,7 +83,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Ano mostrado no seletor de dia e a distância de cada dia dele (para o mapa de calor). */
     val pickerYear = MutableStateFlow(LocalDate.now().year)
 
-    private val timeline = ctx.app.database.timelineDao()
 
     private fun range(y: Int) = LocalDate.of(y, 1, 1).toEpochDay() to LocalDate.of(y, 12, 31).toEpochDay()
 
@@ -150,6 +179,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         historyYear.value = yesterday.year
     }
 
+    /** Debug: dia com a pé + ônibus + metrô ontem, para testar a detecção. */
+    fun generateCommute() = viewModelScope.launch {
+        val yesterday = LocalDate.now().minusDays(1)
+        DemoWalker.generateCommuteDay(ctx, yesterday)
+        selectedDay.value = yesterday
+        historyYear.value = yesterday.year
+    }
+
+    val redetecting = MutableStateFlow(false)
+
+    /** Debug: roda a detecção de novo em todos os dias gravados (mantém as correções). */
+    fun redetectAll() = viewModelScope.launch {
+        redetecting.value = true
+        try { ModeRepository.backfill(ctx, force = true) } finally { redetecting.value = false }
+    }
+
     fun startTracking() = TrackingService.start(ctx)
     fun stopTracking() = TrackingService.stop(ctx)
 
@@ -163,6 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dao.deleteAll()
         timeline.deleteAllSegments()
         timeline.deleteAllVisits()
+        timeline.deleteAllHints()
         WidgetUpdater.refreshNow(ctx)
     }
 

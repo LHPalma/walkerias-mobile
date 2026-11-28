@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.ui.components.BlockButton
 import dev.lhpalma.walkerias.ui.components.SectionLabel
 import dev.lhpalma.walkerias.ui.components.SegmentedRow
@@ -66,7 +67,17 @@ fun AjustesScreen(
     onClearImported: () -> Unit = {},
     importing: Boolean = false,
     importStatus: String? = null,
+    onGenerateCommute: () -> Unit = {},
+    onRedetect: () -> Unit = {},
+    redetecting: Boolean = false,
+    onMotionGranted: () -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var motionGranted by remember { mutableStateOf(Permissions.hasActivity(context)) }
+    val askMotion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        motionGranted = ok
+        if (ok) onMotionGranted()
+    }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportGoogle(uri)
     }
@@ -118,6 +129,26 @@ fun AjustesScreen(
         SwitchRow("Gravar só em movimento", "economiza bateria parado", settings.onlyWhenMoving, onOnlyMoving)
 
         Spacer(Modifier.height(20.dp))
+        SectionLabel("MEIO DE TRANSPORTE", Modifier.padding(bottom = 8.dp))
+        Text(
+            "O app separa o dia em trechos a pé, de bike ou de veículo pela velocidade. Com os sensores de movimento do Android (acelerômetro, quase sem gasto de bateria) ele acerta mais, principalmente no trânsito parado. Toque num trecho da linha do tempo para corrigir.",
+            style = Walkerias.small, modifier = Modifier.padding(bottom = 10.dp)
+        )
+        if (motionGranted) {
+            Text("✓ Sensores de movimento ativos", style = Walkerias.body.copy(fontSize = 12.sp, color = Walkerias.TextSoft))
+        } else {
+            BlockButton(
+                "PERMITIR SENSORES DE MOVIMENTO",
+                onClick = {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        askMotion.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                    }
+                },
+                primary = false, modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
         SectionLabel("DADOS", Modifier.padding(bottom = 4.dp))
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { confirmDelete = true },
@@ -159,6 +190,8 @@ fun AjustesScreen(
         )
         BlockButton("GERAR CAMINHADA DE ONTEM", onClick = onGenerateYesterday, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
+        BlockButton("GERAR ÔNIBUS + METRÔ DE ONTEM", onClick = onGenerateCommute, primary = false, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
         BlockButton(
             if (demoRunning) "SIMULANDO AO VIVO…" else "SIMULAR AO VIVO (HOJE)",
             onClick = onLiveDemo, primary = false, enabled = !demoRunning, modifier = Modifier.fillMaxWidth()
@@ -170,6 +203,16 @@ fun AjustesScreen(
             Column(Modifier.weight(1f)) {
                 Text("Apagar dados da simulação", style = Walkerias.body)
                 Text("remove só os pontos simulados, de todos os dias", style = Walkerias.small)
+            }
+            Text(">", style = Walkerias.small)
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, enabled = !redetecting, onClick = onRedetect),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(if (redetecting) "Reprocessando…" else "Reprocessar meios de transporte", style = Walkerias.body)
+                Text("roda a detecção de novo em todos os dias; mantém suas correções", style = Walkerias.small)
             }
             Text(">", style = Walkerias.small)
         }

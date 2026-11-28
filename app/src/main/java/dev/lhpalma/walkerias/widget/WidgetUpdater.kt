@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.work.CoroutineWorker
+import dev.lhpalma.walkerias.data.ModeRepository
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -60,6 +61,8 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // Mantém os meios de transporte de hoje em dia mesmo sem abrir o app.
+        ModeRepository.detectDay(ctx, LocalDate.now().toEpochDay())
         val ids = GlanceAppWidgetManager(ctx).getGlanceIds(WalkeriasWidget::class.java)
         if (ids.isEmpty()) return Result.success()
 
