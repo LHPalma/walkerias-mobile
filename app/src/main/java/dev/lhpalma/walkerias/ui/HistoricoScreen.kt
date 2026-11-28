@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.domain.Format
 import dev.lhpalma.walkerias.ui.components.BlockButton
-import dev.lhpalma.walkerias.ui.components.DayPickerDialog
+import dev.lhpalma.walkerias.ui.components.DayPickerSheet
 import dev.lhpalma.walkerias.ui.components.PixelArrow
 import dev.lhpalma.walkerias.ui.components.Tile
 import dev.lhpalma.walkerias.ui.theme.Walkerias
@@ -60,12 +60,15 @@ fun HistoricoScreen(
     onShiftMonth: (Long) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     daysWithData: Set<LocalDate> = emptySet(),
+    yearDistances: Map<LocalDate, Double> = emptyMap(),
+    onPickerYear: (Int) -> Unit = {},
 ) {
     var showPicker by remember { mutableStateOf(false) }
     if (showPicker) {
-        DayPickerDialog(
+        DayPickerSheet(
             initial = if (YearMonth.from(LocalDate.now()) == month) LocalDate.now() else month.atEndOfMonth(),
-            daysWithData = daysWithData, onPick = onOpenDay, onDismiss = { showPicker = false }
+            daysWithData = daysWithData, yearDistances = yearDistances,
+            onYearShown = onPickerYear, onPick = onOpenDay, onDismiss = { showPicker = false }
         )
     }
     val today = LocalDate.now()

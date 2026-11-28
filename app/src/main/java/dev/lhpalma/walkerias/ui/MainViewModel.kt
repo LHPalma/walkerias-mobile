@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -56,6 +57,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val daysWithData: StateFlow<Set<LocalDate>> = dao.observeDayCounts()
         .map { list -> list.map { LocalDate.ofEpochDay(it.day) }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Ano mostrado no seletor de dia e a distância de cada dia dele (para o mapa de calor). */
+    val pickerYear = MutableStateFlow(LocalDate.now().year)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pickerYearDistances: StateFlow<Map<LocalDate, Double>> = pickerYear
+        .flatMapLatest { y ->
+            dao.observeRange(LocalDate.of(y, 1, 1).toEpochDay(), LocalDate.of(y, 12, 31).toEpochDay())
+        }
+        .map { points ->
+            points.groupBy { it.day }.mapKeys { LocalDate.ofEpochDay(it.key) }
+                .mapValues { StatsCalculator.compute(it.value).distanceMeters }
+        }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun showPickerYear(year: Int) { pickerYear.value = year }
 
     fun selectDay(day: LocalDate) { selectedDay.value = minOf(day, LocalDate.now()) }
     fun shiftDay(delta: Long) = selectDay(selectedDay.value.plusDays(delta))

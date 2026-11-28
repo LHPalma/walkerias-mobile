@@ -24,7 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
-import dev.lhpalma.walkerias.ui.components.DayPickerDialog
+import dev.lhpalma.walkerias.ui.components.DayPickerSheet
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
@@ -73,11 +73,16 @@ fun HojeScreen(
     onToggleDemo: () -> Unit = {},
     daysWithData: Set<LocalDate> = emptySet(),
     onPickDay: (LocalDate) -> Unit = {},
+    yearDistances: Map<LocalDate, Double> = emptyMap(),
+    onPickerYear: (Int) -> Unit = {},
 ) {
     val isToday = day == LocalDate.now()
     var showPicker by remember { mutableStateOf(false) }
     if (showPicker) {
-        DayPickerDialog(initial = day, daysWithData = daysWithData, onPick = onPickDay, onDismiss = { showPicker = false })
+        DayPickerSheet(
+            initial = day, daysWithData = daysWithData, yearDistances = yearDistances,
+            onYearShown = onPickerYear, onPick = onPickDay, onDismiss = { showPicker = false }
+        )
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
