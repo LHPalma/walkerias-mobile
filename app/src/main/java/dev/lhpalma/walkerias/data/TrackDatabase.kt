@@ -1,0 +1,77 @@
+package dev.lhpalma.walkerias.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+/** De onde veio o ponto. A v2 vai gravar "google" ao importar o Timeline. */
+object PointSource {
+    const val APP = "app"
+    const val GOOGLE = "google"
+}
+
+@Entity(
+    tableName = "track_points",
+    indices = [Index("day"), Index("timestamp")]
+)
+data class TrackPoint(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Epoch millis UTC. */
+    val timestamp: Long,
+    /** Dia local (LocalDate.toEpochDay) em que o ponto foi gravado. */
+    val day: Long,
+    val lat: Double,
+    val lon: Double,
+    val accuracy: Float,
+    val speed: Float?,
+    val source: String = PointSource.APP,
+)
+
+data class DayCount(val day: Long, val points: Int)
+
+@Dao
+interface TrackDao {
+    @Insert
+    suspend fun insert(point: TrackPoint)
+
+    @Query("SELECT * FROM track_points WHERE day = :day ORDER BY timestamp")
+    fun observeDay(day: Long): Flow<List<TrackPoint>>
+
+    @Query("SELECT * FROM track_points WHERE day = :day ORDER BY timestamp")
+    suspend fun pointsOfDay(day: Long): List<TrackPoint>
+
+    @Query("SELECT * FROM track_points WHERE day BETWEEN :from AND :to ORDER BY timestamp")
+    fun observeRange(from: Long, to: Long): Flow<List<TrackPoint>>
+
+    @Query("SELECT day, COUNT(*) AS points FROM track_points GROUP BY day ORDER BY day")
+    fun observeDayCounts(): Flow<List<DayCount>>
+
+    @Query("DELETE FROM track_points")
+    suspend fun deleteAll()
+}
+
+@Database(entities = [TrackPoint::class], version = 1, exportSchema = true)
+abstract class TrackDatabase : RoomDatabase() {
+    abstract fun trackDao(): TrackDao
+
+    companion object {
+        @Volatile private var instance: TrackDatabase? = null
+
+        fun get(context: Context): TrackDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    TrackDatabase::class.java,
+                    "walkerias.db"
+                ).build().also { instance = it }
+            }
+    }
+}
