@@ -1,0 +1,80 @@
+package dev.lhpalma.walkerias.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.MapMode
+import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.domain.DayStats
+import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.location.TrackingService
+import dev.lhpalma.walkerias.widget.WidgetUpdater
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val ctx = application
+    private val dao = ctx.app.database.trackDao()
+    private val repo = ctx.app.settings
+
+    val settings: StateFlow<Settings> =
+        repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
+
+    val selectedDay = MutableStateFlow(LocalDate.now())
+    val shownMonth = MutableStateFlow(YearMonth.now())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val dayStats: StateFlow<DayStats> = selectedDay
+        .flatMapLatest { dao.observeDay(it.toEpochDay()) }
+        .map { StatsCalculator.compute(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DayStats.EMPTY)
+
+    /** Distância por dia do mês mostrado no Histórico. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val monthDistances: StateFlow<Map<LocalDate, Double>> = shownMonth
+        .flatMapLatest { ym ->
+            dao.observeRange(ym.atDay(1).toEpochDay(), ym.atEndOfMonth().toEpochDay())
+        }
+        .map { points ->
+            points.groupBy { it.day }.mapKeys { LocalDate.ofEpochDay(it.key) }
+                .mapValues { StatsCalculator.compute(it.value).distanceMeters }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun selectDay(day: LocalDate) { selectedDay.value = minOf(day, LocalDate.now()) }
+    fun shiftDay(delta: Long) = selectDay(selectedDay.value.plusDays(delta))
+    fun shiftMonth(delta: Long) {
+        val next = shownMonth.value.plusMonths(delta)
+        if (!next.isAfter(YearMonth.now())) shownMonth.value = next
+    }
+
+    fun startTracking() = TrackingService.start(ctx)
+    fun stopTracking() = TrackingService.stop(ctx)
+
+    fun setMapMode(mode: MapMode) = save { repo.setMapMode(mode) }
+    fun setAutoZoom(zoom: Int) = save { repo.setAutoZoom(zoom) }
+    fun setWidgetSameMode(v: Boolean) = save { repo.setWidgetSameMode(v) }
+    fun setOnlyWhenMoving(v: Boolean) = save(restartTracking = true) { repo.setOnlyWhenMoving(v) }
+    fun setInterval(seconds: Int) = save(restartTracking = true) { repo.setInterval(seconds) }
+
+    fun deleteHistory() = viewModelScope.launch {
+        dao.deleteAll()
+        WidgetUpdater.refreshNow(ctx)
+    }
+
+    private fun save(restartTracking: Boolean = false, block: suspend () -> Unit) = viewModelScope.launch {
+        block()
+        WidgetUpdater.refreshNow(ctx)
+        // O intervalo só vale para novas leituras: reinicia o pedido de localização.
+        if (restartTracking && settings.value.trackingEnabled) TrackingService.start(ctx)
+    }
+}

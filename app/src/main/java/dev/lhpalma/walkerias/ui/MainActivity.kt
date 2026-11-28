@@ -1,0 +1,89 @@
+package dev.lhpalma.walkerias.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.lhpalma.walkerias.location.Permissions
+import dev.lhpalma.walkerias.ui.components.Tab
+import dev.lhpalma.walkerias.ui.components.TabBar
+import dev.lhpalma.walkerias.ui.components.TopBar
+import dev.lhpalma.walkerias.ui.theme.Walkerias
+import dev.lhpalma.walkerias.ui.theme.WalkeriasTheme
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { WalkeriasTheme { WalkeriasRoot(vm) } }
+    }
+}
+
+@Composable
+private fun WalkeriasRoot(vm: MainViewModel) {
+    val context = LocalContext.current
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val day by vm.selectedDay.collectAsStateWithLifecycle()
+    val stats by vm.dayStats.collectAsStateWithLifecycle()
+    val month by vm.shownMonth.collectAsStateWithLifecycle()
+    val distances by vm.monthDistances.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
+    var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
+
+    Box(Modifier.fillMaxSize().background(Walkerias.Bg).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(tracking = settings.trackingEnabled)
+            if (showSetup) {
+                AtivarScreen(onStart = {
+                    vm.startTracking()
+                    showSetup = false
+                })
+                return@Column
+            }
+            TabBar(tab) { tab = it }
+            when (tab) {
+                Tab.HOJE -> HojeScreen(
+                    day = day, stats = stats, settings = settings,
+                    onShiftDay = vm::shiftDay,
+                    onToggleTracking = {
+                        when {
+                            settings.trackingEnabled -> vm.stopTracking()
+                            Permissions.canTrack(context) -> vm.startTracking()
+                            else -> showSetup = true
+                        }
+                    },
+                )
+                Tab.HISTORICO -> HistoricoScreen(
+                    month = month, distances = distances,
+                    onShiftMonth = vm::shiftMonth,
+                    onOpenDay = { vm.selectDay(it); tab = Tab.HOJE },
+                )
+                Tab.AJUSTES -> AjustesScreen(
+                    settings = settings,
+                    onMapMode = vm::setMapMode,
+                    onAutoZoom = vm::setAutoZoom,
+                    onWidgetSameMode = vm::setWidgetSameMode,
+                    onInterval = vm::setInterval,
+                    onOnlyMoving = vm::setOnlyWhenMoving,
+                    onDeleteHistory = vm::deleteHistory,
+                )
+            }
+        }
+    }
+}

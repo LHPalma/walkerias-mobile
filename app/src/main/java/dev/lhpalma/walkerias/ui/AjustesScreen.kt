@@ -1,0 +1,177 @@
+package dev.lhpalma.walkerias.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.lhpalma.walkerias.data.MapMode
+import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.ui.components.SectionLabel
+import dev.lhpalma.walkerias.ui.components.SegmentedRow
+import dev.lhpalma.walkerias.ui.theme.Walkerias
+import kotlin.math.roundToInt
+
+private val intervals = listOf(30, 60, 120)
+
+@Composable
+fun AjustesScreen(
+    settings: Settings,
+    onMapMode: (MapMode) -> Unit,
+    onAutoZoom: (Int) -> Unit,
+    onWidgetSameMode: (Boolean) -> Unit,
+    onInterval: (Int) -> Unit,
+    onOnlyMoving: (Boolean) -> Unit,
+    onDeleteHistory: () -> Unit,
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("MAPA / PREDIOS EM 3D", Modifier.padding(bottom = 10.dp))
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeOption("Automático", "3D de perto, 2D ao afastar o zoom.", settings.mapMode == MapMode.AUTO) { onMapMode(MapMode.AUTO) }
+            ModeOption("Sempre 3D", "Prédios em 3D em qualquer zoom. Mais pesado em áreas densas.", settings.mapMode == MapMode.ALWAYS_3D) { onMapMode(MapMode.ALWAYS_3D) }
+            ModeOption("Só 2D", "Mapa plano, sem prédios levantados. O mais leve.", settings.mapMode == MapMode.ONLY_2D) { onMapMode(MapMode.ONLY_2D) }
+        }
+
+        if (settings.mapMode == MapMode.AUTO) {
+            var zoom by remember(settings.autoZoom) { mutableFloatStateOf(settings.autoZoom.toFloat()) }
+            Column(Modifier.padding(top = 10.dp).fillMaxWidth().border(1.dp, Walkerias.Line).padding(12.dp)) {
+                Row {
+                    Text("Trocar para 2D abaixo do zoom", style = Walkerias.body.copy(fontSize = 12.sp, color = Walkerias.TextSoft), modifier = Modifier.weight(1f))
+                    Text(zoom.roundToInt().toString(), style = Walkerias.body.copy(fontSize = 12.sp))
+                }
+                Slider(
+                    value = zoom, onValueChange = { zoom = it },
+                    onValueChangeFinished = { onAutoZoom(zoom.roundToInt()) },
+                    valueRange = 13f..17f, steps = 3,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Walkerias.Text, activeTrackColor = Walkerias.Text,
+                        inactiveTrackColor = Walkerias.Line, activeTickColor = Walkerias.Bg, inactiveTickColor = Walkerias.Muted
+                    )
+                )
+                Row {
+                    Text("13 · cidade", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.weight(1f))
+                    Text("15 · bairro", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.weight(1f))
+                    Text("17 · rua", style = Walkerias.small.copy(fontSize = 10.sp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SectionLabel("WIDGET", Modifier.padding(bottom = 4.dp))
+        SwitchRow("Usar o mesmo modo no widget", "desligado: widget sempre em 2D", settings.widgetSameMode, onWidgetSameMode)
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("GRAVACAO", Modifier.padding(bottom = 8.dp))
+        Text("Intervalo entre pontos", style = Walkerias.body.copy(fontSize = 12.sp, color = Walkerias.TextSoft), modifier = Modifier.padding(bottom = 8.dp))
+        SegmentedRow(listOf("30 s", "60 s", "2 min"), intervals.indexOf(settings.intervalSeconds).coerceAtLeast(0)) {
+            onInterval(intervals[it])
+        }
+        SwitchRow("Gravar só em movimento", "economiza bateria parado", settings.onlyWhenMoving, onOnlyMoving)
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("DADOS", Modifier.padding(bottom = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { confirmDelete = true },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Apagar histórico", style = Walkerias.body, modifier = Modifier.weight(1f))
+            Text(">", style = Walkerias.small)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Seus dados ficam só neste aparelho. Mapa © OpenStreetMap · OpenFreeMap.", style = Walkerias.small.copy(fontSize = 10.sp))
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Walkerias.Panel,
+            title = { Text("Apagar todo o histórico?", style = Walkerias.body.copy(fontSize = 15.sp)) },
+            text = { Text("Todas as rotas gravadas serão removidas deste aparelho. Não dá para desfazer.", style = Walkerias.small.copy(fontSize = 12.sp)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDeleteHistory() }) { Text("APAGAR", style = Walkerias.pixel) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("CANCELAR", style = Walkerias.pixel.copy(color = Walkerias.Muted)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ModeOption(title: String, description: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .border(1.dp, if (selected) Walkerias.Text else Walkerias.Line)
+            .background(if (selected) Walkerias.PanelHi else Color.Transparent)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Walkerias.body.copy(fontSize = 14.sp))
+            Text(description, style = Walkerias.small)
+        }
+        Spacer(Modifier.size(12.dp))
+        Box(
+            Modifier.size(14.dp).border(1.dp, if (selected) Walkerias.Text else Walkerias.LineStrong).padding(3.dp)
+                .background(if (selected) Walkerias.Text else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .selectable(selected = checked, role = Role.Switch) { onChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Walkerias.body)
+            Text(subtitle, style = Walkerias.small)
+        }
+        Switch(
+            checked = checked, onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Walkerias.Bg, checkedTrackColor = Walkerias.Text,
+                uncheckedThumbColor = Walkerias.Muted, uncheckedTrackColor = Walkerias.Panel, uncheckedBorderColor = Walkerias.Line
+            )
+        )
+    }
+}
