@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Walkerias</string>
+    <string name="widget_label">Walkerias · rota de hoje</string>
+    <string name="widget_description">Mostra no mapa o trajeto que você fez hoje.</string>
+    <string name="channel_tracking">Gravação da rota</string>
+    <string name="channel_tracking_desc">Aviso fixo enquanto o Walkerias grava sua posição.</string>
+</resources>

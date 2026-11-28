@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="walkerias_bg">#0B0C0D</color>
+    <color name="ic_launcher_background">#0B0C0D</color>
+
+    <style name="Theme.Walkerias" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/walkerias_bg</item>
+        <item name="android:statusBarColor">@color/walkerias_bg</item>
+        <item name="android:navigationBarColor">@color/walkerias_bg</item>
+    </style>
+</resources>

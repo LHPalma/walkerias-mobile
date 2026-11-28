@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone provisório: rota branca em degraus com o ponto atual. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EDEDED"
+        android:strokeWidth="5"
+        android:strokeLineJoin="miter"
+        android:pathData="M34,72 L34,58 L50,58 L50,46 L64,46 L64,38" />
+    <path
+        android:fillColor="#EDEDED"
+        android:pathData="M29,67h10v10h-10z" />
+    <path
+        android:fillColor="#6CC4D4"
+        android:pathData="M64,30m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>
