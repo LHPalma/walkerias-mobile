@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.random.Random
 
 /**
@@ -64,11 +65,11 @@ object DemoWalker {
         job = app.appScope.launch {
             try {
                 val dao = app.database.trackDao()
-                dao.deleteBySource(PointSource.DEMO)
+                val today = LocalDate.now().toEpochDay()
+                dao.deleteBySourceAndDay(PointSource.DEMO, today)
                 val steps = buildSteps()
                 val total = steps.sumOf { it.dtMillis }
                 var t = System.currentTimeMillis() - total
-                val today = LocalDate.now().toEpochDay()
                 steps.forEachIndexed { i, step ->
                     t += step.dtMillis
                     dao.insert(
@@ -89,6 +90,29 @@ object DemoWalker {
                 WidgetUpdater.refreshNow(context)
             }
         }
+    }
+
+    /**
+     * Debug: gera de uma vez uma caminhada completa num dia qualquer (ex.: ontem),
+     * começando às 08:30. Substitui uma simulação anterior desse mesmo dia.
+     */
+    suspend fun generateDay(context: Context, date: LocalDate) {
+        val dao = context.app.database.trackDao()
+        val day = date.toEpochDay()
+        dao.deleteBySourceAndDay(PointSource.DEMO, day)
+        var t = date.atTime(8, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val points = buildSteps().map { step ->
+            t += step.dtMillis
+            TrackPoint(
+                timestamp = t, day = day,
+                lat = step.lat, lon = step.lon,
+                accuracy = 6f + Random.nextFloat() * 6f,
+                speed = if (step.dtMillis < 60_000) WALK_SPEED.toFloat() else 0f,
+                source = PointSource.DEMO,
+            )
+        }
+        dao.insertAll(points)
+        WidgetUpdater.refreshNow(context)
     }
 
     fun stop() {

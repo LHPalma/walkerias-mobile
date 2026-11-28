@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.ui.components.BlockButton
 import dev.lhpalma.walkerias.ui.components.SectionLabel
 import dev.lhpalma.walkerias.ui.components.SegmentedRow
 import dev.lhpalma.walkerias.ui.theme.Walkerias
@@ -56,6 +57,9 @@ fun AjustesScreen(
     onOnlyMoving: (Boolean) -> Unit,
     onDeleteHistory: () -> Unit,
     onClearDemo: () -> Unit = {},
+    onGenerateYesterday: () -> Unit = {},
+    onLiveDemo: () -> Unit = {},
+    demoRunning: Boolean = false,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -113,16 +117,29 @@ fun AjustesScreen(
             Text("Apagar histórico", style = Walkerias.body, modifier = Modifier.weight(1f))
             Text(">", style = Walkerias.small)
         }
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("DEBUG", Modifier.padding(bottom = 8.dp))
+        Text(
+            "Gera uma caminhada de exemplo (Av. Paulista → Rua da Consolação, 2,1 km, duas paradas) para testar mapa, números e widget.",
+            style = Walkerias.small, modifier = Modifier.padding(bottom = 10.dp)
+        )
+        BlockButton("GERAR CAMINHADA DE ONTEM", onClick = onGenerateYesterday, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        BlockButton(
+            if (demoRunning) "SIMULANDO AO VIVO…" else "SIMULAR AO VIVO (HOJE)",
+            onClick = onLiveDemo, primary = false, enabled = !demoRunning, modifier = Modifier.fillMaxWidth()
+        )
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClearDemo),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Apagar dados da simulação", style = Walkerias.body)
-                Text("remove só os pontos de \"Simular caminhada\"", style = Walkerias.small)
+                Text("remove só os pontos simulados, de todos os dias", style = Walkerias.small)
             }
             Text(">", style = Walkerias.small)
         }
+
         Spacer(Modifier.height(16.dp))
         Text("Seus dados ficam só neste aparelho. Mapa © OpenStreetMap · OpenFreeMap.", style = Walkerias.small.copy(fontSize = 10.sp))
         Spacer(Modifier.height(24.dp))

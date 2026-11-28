@@ -88,6 +88,9 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onOnlyMoving = vm::setOnlyWhenMoving,
                     onDeleteHistory = vm::deleteHistory,
                     onClearDemo = { vm.clearDemo() },
+                    onGenerateYesterday = { vm.generateYesterday(); tab = Tab.HOJE },
+                    onLiveDemo = { vm.startDemo(); tab = Tab.HOJE },
+                    demoRunning = demoRunning,
                 )
             }
         }

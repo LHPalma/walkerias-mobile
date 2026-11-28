@@ -65,6 +65,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopDemo() = DemoWalker.stop()
     fun clearDemo() = viewModelScope.launch { DemoWalker.clear(ctx) }
 
+    /** Debug: gera a caminhada de exemplo no dia de ontem e abre esse dia. */
+    fun generateYesterday() = viewModelScope.launch {
+        val yesterday = LocalDate.now().minusDays(1)
+        DemoWalker.generateDay(ctx, yesterday)
+        selectedDay.value = yesterday
+        shownMonth.value = YearMonth.from(yesterday)
+    }
+
     fun startTracking() = TrackingService.start(ctx)
     fun stopTracking() = TrackingService.stop(ctx)
 

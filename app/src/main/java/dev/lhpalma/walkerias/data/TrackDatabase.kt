@@ -44,6 +44,9 @@ interface TrackDao {
     @Insert
     suspend fun insert(point: TrackPoint)
 
+    @Insert
+    suspend fun insertAll(points: List<TrackPoint>)
+
     @Query("SELECT * FROM track_points WHERE day = :day ORDER BY timestamp")
     fun observeDay(day: Long): Flow<List<TrackPoint>>
 
@@ -61,6 +64,9 @@ interface TrackDao {
 
     @Query("DELETE FROM track_points WHERE source = :source")
     suspend fun deleteBySource(source: String)
+
+    @Query("DELETE FROM track_points WHERE source = :source AND day = :day")
+    suspend fun deleteBySourceAndDay(source: String, day: Long)
 }
 
 @Database(entities = [TrackPoint::class], version = 1, exportSchema = true)
