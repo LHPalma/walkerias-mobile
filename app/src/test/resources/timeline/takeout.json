@@ -1,0 +1,7 @@
+{
+  "locations": [
+    { "latitudeE7": -235614000, "longitudeE7": -466559000, "accuracy": 15, "timestamp": "2019-05-01T12:00:00Z" },
+    { "latitudeE7": -235600000, "longitudeE7": -466560000, "timestampMs": "1556712060000" },
+    { "longitudeE7": -466560000, "timestamp": "2019-05-01T12:05:00Z" }
+  ]
+}

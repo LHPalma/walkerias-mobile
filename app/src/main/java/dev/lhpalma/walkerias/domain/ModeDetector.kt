@@ -99,7 +99,7 @@ object Modes {
  */
 object ModeDetector {
     /** Mude quando as regras mudarem: o app reprocessa os dias gravados. */
-    const val VERSION = 1
+    const val VERSION = 2
 
     private const val MAX_ACCURACY_M = 50f
     /** Sem ponto por mais que isso dentro de uma viagem = buraco de sinal (túnel, metrô). */
@@ -320,6 +320,8 @@ object ModeDetector {
                 gapMeters >= meters * 0.5 && gapMs >= 180_000 && gapMeters / (gapMs / 1000.0) in 4.0..25.0 ->
                     Modes.SUBWAY to 0.4f
                 h(Motion.VEHICLE) >= 0.3 -> Modes.VEHICLE to 0.75f
+                // Rápido demais para andar, devagar e constante demais para trânsito: corrida.
+                p95 <= 4.5 && stoppedShare < 0.1 -> Modes.RUNNING to 0.4f
                 p95 <= 7.0 && med >= 3.5 && stoppedShare < 0.15 -> Modes.CYCLING to 0.4f
                 p95 > 7.0 -> Modes.VEHICLE to 0.65f
                 else -> Modes.VEHICLE to 0.5f

@@ -76,7 +76,7 @@ object YearSummaryCalculator {
         visits: List<Visit>,
         previousYearMeters: Double?,
     ): YearSummary {
-        if (points.isEmpty() && segments.isEmpty()) return YearSummary.empty(year).copy(previousYearMeters = previousYearMeters)
+        if (points.isEmpty() && segments.isEmpty() && visits.isEmpty()) return YearSummary.empty(year).copy(previousYearMeters = previousYearMeters)
 
         val dayKm = dayDistances(points, segments)
         val months = MutableList(12) { 0.0 }

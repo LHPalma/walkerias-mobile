@@ -67,6 +67,32 @@ quando existem) e grava tudo com a origem `google`.
 - O Timeline guarda em média um ponto a cada 10 min, então as rotas importadas
   saem mais retas que as gravadas pelo app.
 
+## Testes
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+Tudo roda na JVM, sem emulador; o relatório fica em
+`app/build/reports/tests/testDebugUnitTest/index.html`. O GitHub Actions roda os testes e
+gera o APK de debug a cada push na `main` (`.github/workflows/ci.yml`).
+
+| O que | Como | Onde |
+|---|---|---|
+| Distância, paradas, formatos | JUnit puro | `test/.../domain/StatsCalculatorTest.kt` |
+| Resumo do ano, lugares, modos | JUnit puro | `test/.../domain/YearSummaryCalculatorTest.kt` |
+| Meio de transporte | JUnit + trajetos sintéticos (`SyntheticDay`) | `test/.../domain/ModeDetectorTest.kt` |
+| Importação do Google (Android, iPhone, Takeout) | Robolectric + Room em memória | `test/.../data/GoogleTimelineImporterTest.kt` |
+| Consultas do banco, reprocessamento, migrações | Robolectric + `MigrationTestHelper` | `test/.../data/DatabaseTest.kt` |
+
+- `testutil/Track.kt` monta trajetos em metros a partir do MASP, para os números esperados
+  saírem de conta simples.
+- Os arquivos em `test/resources/timeline/` são sintéticos, no formato de cada export.
+  Nenhum dado real de localização vai para o repositório.
+- Ao mudar uma entidade do Room, suba a versão do banco, adicione a migração e um caso em
+  `MigrationTest`. Os esquemas exportados em `app/schemas` entram nos assets de debug só
+  para esse teste.
+
 ## Meio de transporte
 
 O app separa cada viagem do dia em trechos e dá um meio de transporte a cada um, só com

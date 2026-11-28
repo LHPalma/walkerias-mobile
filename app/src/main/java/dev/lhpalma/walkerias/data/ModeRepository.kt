@@ -24,8 +24,9 @@ object ModeRepository {
     private const val KEY_VERSION = "version"
     private val lock = Mutex()
 
-    suspend fun detectDay(context: Context, day: Long) = withContext(Dispatchers.Default) { lock.withLock {
-        val db = context.app.database
+    suspend fun detectDay(context: Context, day: Long) = detectDay(context.app.database, day)
+
+    suspend fun detectDay(db: TrackDatabase, day: Long) = withContext(Dispatchers.Default) { lock.withLock {
         val dao = db.timelineDao()
         val all = db.trackDao().pointsOfDay(day)
         for (source in SOURCES) {
@@ -98,12 +99,18 @@ object ModeRepository {
     suspend fun backfill(context: Context, force: Boolean = false) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val outdated = force || prefs.getInt(KEY_VERSION, 0) != ModeDetector.VERSION
-        val db = context.app.database
+        backfill(context.app.database, outdated)
+        prefs.edit().putInt(KEY_VERSION, ModeDetector.VERSION).apply()
+    }
+
+    /** Detecta os dias sem trechos; com [all], reprocessa todos. Devolve quantos dias rodou. */
+    suspend fun backfill(db: TrackDatabase, all: Boolean): Int {
+        var count = 0
         for (source in SOURCES) {
             val days = db.trackDao().daysWithSource(source)
-            val done = if (outdated) emptySet() else db.timelineDao().daysWithSegments(source).toSet()
-            days.filter { it !in done }.forEach { detectDay(context, it) }
+            val done = if (all) emptySet() else db.timelineDao().daysWithSegments(source).toSet()
+            days.filter { it !in done }.forEach { detectDay(db, it); count++ }
         }
-        prefs.edit().putInt(KEY_VERSION, ModeDetector.VERSION).apply()
+        return count
     }
 }

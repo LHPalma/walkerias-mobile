@@ -36,6 +36,29 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Testes na JVM: Robolectric dá o Android (JsonReader, SQLite) sem emulador. O teste de
+    // migração lê os esquemas exportados do Room dos assets; o Robolectric só enxerga os
+    // assets da variante, então eles entram no APK de debug (alguns KB, fora do release).
+    sourceSets {
+        getByName("debug") {
+            assets.directories.add("$projectDir/schemas")
+        }
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Baixa o android-all do espelho do Google (o Maven Central às vezes devolve 429).
+                it.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2/"
+                )
+                it.testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+            }
+        }
+    }
 }
 
 ksp {
@@ -69,4 +92,9 @@ dependencies {
     implementation(libs.maplibre)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.room.testing)
 }

@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import dev.lhpalma.walkerias.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.time.Instant
 import java.time.LocalDate
@@ -47,11 +48,16 @@ object GoogleTimelineImporter {
         val visits = ArrayList<Visit>(16_000)
     }
 
-    suspend fun import(context: Context, uri: Uri): Result = withContext(Dispatchers.IO) {
-        val raw = ArrayList<TrackPoint>(64_000)
-        val extras = Extras()
+    suspend fun import(context: Context, uri: Uri): Result {
         val input = context.contentResolver.openInputStream(uri)
             ?: error("Não foi possível abrir o arquivo.")
+        return import(input, context.app.database)
+    }
+
+    /** Lê o export de [input] (fecha o stream) e grava em [db]. Separado para os testes. */
+    suspend fun import(input: InputStream, db: TrackDatabase): Result = withContext(Dispatchers.IO) {
+        val raw = ArrayList<TrackPoint>(64_000)
+        val extras = Extras()
         input.use { stream ->
             JsonReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
                 reader.isLenient = true
@@ -64,7 +70,6 @@ object GoogleTimelineImporter {
         }
         if (raw.isEmpty()) error("Nenhum ponto encontrado no arquivo.")
 
-        val db = context.app.database
         val dao = db.trackDao()
         // Dias que o próprio app já gravou ficam com a gravação do app (mais detalhada).
         val appDays = dao.daysWithSource(PointSource.APP).toSet()
@@ -193,9 +198,12 @@ object GoogleTimelineImporter {
             val b = act.latLngField("end")
             if (a != null && start != null) out += point(a, start, DEFAULT_ACCURACY, null)
             if (b != null && end != null) out += point(b, end, DEFAULT_ACCURACY, null)
-            val meters = act["distanceMeters"] as? Double
+            // O export do iPhone grava números como texto ("1234.5").
+            val meters = act["distanceMeters"].let { it as? Double ?: (it as? String)?.toDoubleOrNull() }
             if (start != null && end != null && meters != null) {
-                val type = (act["topCandidate"] as? Map<*, *>)?.get("type") as? String
+                // Android: "IN_BUS"; iPhone: "in bus".
+                val type = ((act["topCandidate"] as? Map<*, *>)?.get("type") as? String)
+                    ?.trim()?.uppercase()?.replace(' ', '_')
                 extras.segments += ActivitySegment(
                     startMillis = start.toInstant().toEpochMilli(),
                     endMillis = end.toInstant().toEpochMilli(),

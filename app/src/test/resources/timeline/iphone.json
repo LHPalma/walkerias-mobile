@@ -1,0 +1,20 @@
+[
+  {
+    "startTime": "2026-03-11T09:00:00.000-03:00",
+    "endTime": "2026-03-11T10:00:00.000-03:00",
+    "timelinePath": [
+      { "point": "geo:-23.561400,-46.655900", "durationMinutesOffsetFromStartTime": "0" },
+      { "point": "geo:-23.560000,-46.656000", "durationMinutesOffsetFromStartTime": "30" }
+    ]
+  },
+  {
+    "startTime": "2026-03-11T10:00:00.000-03:00",
+    "endTime": "2026-03-11T12:00:00.000-03:00",
+    "visit": { "topCandidate": { "placeLocation": "geo:-23.560000,-46.656000", "semanticType": "Home" } }
+  },
+  {
+    "startTime": "2026-03-11T12:00:00.000-03:00",
+    "endTime": "2026-03-11T12:20:00.000-03:00",
+    "activity": { "start": "geo:-23.560000,-46.656000", "end": "geo:-23.550300,-46.633900", "distanceMeters": "2500", "topCandidate": { "type": "walking" } }
+  }
+]

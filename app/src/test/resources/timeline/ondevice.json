@@ -1,0 +1,50 @@
+{
+  "semanticSegments": [
+    {
+      "startTime": "2026-03-10T08:00:00.000-03:00",
+      "endTime": "2026-03-10T10:00:00.000-03:00",
+      "timelinePath": [
+        { "point": "-23.5614000°, -46.6559000°", "time": "2026-03-10T08:00:00.000-03:00" },
+        { "point": "-23.5620000°, -46.6550000°", "time": "2026-03-10T08:10:00.000-03:00" }
+      ]
+    },
+    {
+      "startTime": "2026-03-10T08:10:00.000-03:00",
+      "endTime": "2026-03-10T08:40:00.000-03:00",
+      "activity": {
+        "start": { "latLng": "-23.5620000°, -46.6550000°" },
+        "end": { "latLng": "-23.5503000°, -46.6339000°" },
+        "distanceMeters": 2600.0,
+        "topCandidate": { "type": "IN_BUS", "probability": 0.91 }
+      }
+    },
+    {
+      "startTime": "2026-03-10T08:40:00.000-03:00",
+      "endTime": "2026-03-10T18:00:00.000-03:00",
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.8,
+        "topCandidate": {
+          "placeId": "ChIJ_teste",
+          "semanticType": "INFERRED_WORK",
+          "probability": 0.7,
+          "placeLocation": { "latLng": "-23.5503000°, -46.6339000°" }
+        }
+      }
+    }
+  ],
+  "rawSignals": [
+    {
+      "position": {
+        "LatLng": "-23.5600000°, -46.6560000°",
+        "accuracyMeters": 12,
+        "altitudeMeters": 790.0,
+        "source": "WIFI",
+        "timestamp": "2026-03-10T08:05:00.000-03:00",
+        "speedMetersPerSecond": 1.4
+      }
+    },
+    { "wifiScan": { "deliveryTime": "2026-03-10T08:06:00.000-03:00", "devicesRecords": [] } }
+  ],
+  "userLocationProfile": { "frequentPlaces": [] }
+}
