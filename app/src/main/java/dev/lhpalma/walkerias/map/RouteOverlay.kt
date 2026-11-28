@@ -101,18 +101,33 @@ object RouteOverlay {
         )
     }
 
-    /** Retângulo que contém a rota, ou null se não há pontos suficientes. */
+    /**
+     * Retângulo que contém a rota, com no mínimo ~200 m de lado. Sem esse mínimo, uma rota
+     * de poucos metros (GPS parado dentro de casa) faria a câmera dar um zoom extremo,
+     * onde não aparece rua nem prédio, só o fundo.
+     */
     fun bounds(stats: DayStats): LatLngBounds? {
-        val pts = stats.path.map { LatLng(it.lat, it.lon) }.distinct()
-        if (pts.isEmpty()) return null
-        if (pts.size == 1) {
-            val p = pts[0]
-            val d = 0.003
-            return LatLngBounds.Builder()
-                .include(LatLng(p.latitude - d, p.longitude - d))
-                .include(LatLng(p.latitude + d, p.longitude + d))
-                .build()
+        if (stats.path.isEmpty()) return null
+        var south = stats.path.minOf { it.lat }
+        var north = stats.path.maxOf { it.lat }
+        var west = stats.path.minOf { it.lon }
+        var east = stats.path.maxOf { it.lon }
+        val minSpan = MIN_SPAN_DEG
+        if (north - south < minSpan) {
+            val c = (north + south) / 2; south = c - minSpan / 2; north = c + minSpan / 2
         }
-        return LatLngBounds.Builder().includes(pts).build()
+        if (east - west < minSpan) {
+            val c = (east + west) / 2; west = c - minSpan / 2; east = c + minSpan / 2
+        }
+        return LatLngBounds.Builder()
+            .include(LatLng(south, west))
+            .include(LatLng(north, east))
+            .build()
     }
+
+    /** ~200 m em latitude. */
+    private const val MIN_SPAN_DEG = 0.0018
+
+    /** Zoom máximo ao enquadrar a rota automaticamente. */
+    const val MAX_FIT_ZOOM = 17.0
 }

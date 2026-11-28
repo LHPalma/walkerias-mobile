@@ -67,6 +67,8 @@ fun RouteMap(
                 m.uiSettings.isLogoEnabled = false
                 m.uiSettings.isCompassEnabled = false
                 m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
+                // Além disso não há mais detalhe nos dados do mapa: só fundo vazio.
+                m.setMaxZoomPreference(19.0)
                 map = m
             }
         }
@@ -96,9 +98,12 @@ fun RouteMap(
         RouteOverlay.update(s, stats, showNow)
         val bounds = RouteOverlay.bounds(stats) ?: return@LaunchedEffect
         val padding = (48 * context.resources.displayMetrics.density).toInt()
-        val camera = m.getCameraForLatLngBounds(
+        val fitted = m.getCameraForLatLngBounds(
             bounds, intArrayOf(padding, padding, padding, padding), 0.0, MapStyle.tiltFor(mode)
         ) ?: return@LaunchedEffect
+        val camera = CameraPosition.Builder(fitted)
+            .zoom(minOf(fitted.zoom, RouteOverlay.MAX_FIT_ZOOM))
+            .build()
         m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
     }
 }
