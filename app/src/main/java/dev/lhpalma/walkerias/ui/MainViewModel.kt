@@ -201,6 +201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setMapMode(mode: MapMode) = save { repo.setMapMode(mode) }
     fun setAutoZoom(zoom: Int) = save { repo.setAutoZoom(zoom) }
     fun setWidgetSameMode(v: Boolean) = save { repo.setWidgetSameMode(v) }
+    fun setStreetNames(v: Boolean) = save { repo.setStreetNames(v) }
     fun setOnlyWhenMoving(v: Boolean) = save(restartTracking = true) { repo.setOnlyWhenMoving(v) }
     fun setInterval(seconds: Int) = save(restartTracking = true) { repo.setInterval(seconds) }
 

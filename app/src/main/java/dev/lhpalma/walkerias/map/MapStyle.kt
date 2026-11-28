@@ -14,11 +14,19 @@ object MapStyle {
 
     const val LAYER_BUILDING_FLAT = "building-flat"
     const val LAYER_BUILDING_3D = "building-3d"
+    const val LAYER_STREET_NAMES = "street-names"
+    const val LAYER_STREET_NAMES_MAJOR = "street-names-major"
+
+    /** Fontes do próprio OpenFreeMap (Noto Sans). */
+    private const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
 
     /** Zoom mínimo em que o OpenFreeMap entrega prédios. */
     private const val BUILDINGS_MIN_ZOOM = 13
 
-    fun json(mode: MapMode, autoZoom: Int): String {
+    /**
+     * @param streetNames nome das ruas por cima de tudo, em cinza, ao longo da rua.
+     */
+    fun json(mode: MapMode, autoZoom: Int, streetNames: Boolean = false): String {
         // Faixas de zoom de cada camada de prédio, conforme o modo escolhido.
         val (flatMin, flatMax, extrudeMin, extrudeVisible) = when (mode) {
             MapMode.AUTO -> Quad(BUILDINGS_MIN_ZOOM, autoZoom, autoZoom, true)
@@ -29,6 +37,7 @@ object MapStyle {
         {
           "version": 8,
           "name": "Walkerias",
+          "glyphs": "$GLYPHS_URL",
           "sources": {
             "omt": { "type": "vector", "url": "$TILES_URL" }
           },
@@ -65,11 +74,37 @@ object MapStyle {
                 "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
                 "fill-extrusion-opacity": 0.92,
                 "fill-extrusion-vertical-gradient": true
-              } }
+              } }${if (streetNames) ",\n" + streetNamesLayer() else ""}
           ]
         }
         """.trimIndent()
     }
+
+    /** Avenidas a partir do zoom 13; ruas menores só a partir do 15, para não poluir. */
+    private fun streetNamesLayer() =
+        nameLayer(LAYER_STREET_NAMES_MAJOR, 13, "in") + ",\n" + nameLayer(LAYER_STREET_NAMES, 15, "!in")
+
+    private fun nameLayer(id: String, minZoom: Int, op: String) = """
+            { "id": "$id", "type": "symbol", "source": "omt", "source-layer": "transportation_name",
+              "minzoom": $minZoom,
+              "filter": ["$op", "class", "motorway", "trunk", "primary", "secondary", "tertiary"],
+              "layout": {
+                "symbol-placement": "line",
+                "text-field": ["coalesce", ["get", "name:pt"], ["get", "name"]],
+                "text-font": ["Noto Sans Regular"],
+                "text-transform": "uppercase",
+                "text-letter-spacing": 0.12,
+                "text-size": ["interpolate", ["linear"], ["zoom"], 13, 9, 17, 12, 19, 14],
+                "text-max-angle": 30,
+                "symbol-spacing": 280,
+                "text-rotation-alignment": "map",
+                "text-pitch-alignment": "viewport"
+              },
+              "paint": {
+                "text-color": "#7A8187",
+                "text-halo-color": "#0B0C0D",
+                "text-halo-width": 1.4
+              } }"""
 
     /** Inclinação da câmera: 0 no modo só 2D. */
     fun tiltFor(mode: MapMode) = if (mode == MapMode.ONLY_2D) 0.0 else 50.0

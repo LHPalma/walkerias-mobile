@@ -68,6 +68,7 @@ fun RouteMap(
     here: LatLng? = null,
     /** Muda quando o dia mostrado muda: volta a enquadrar a rota. */
     fitKey: Any? = null,
+    streetNames: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -134,11 +135,11 @@ fun RouteMap(
         }
     }
 
-    // Troca o estilo quando o modo 3D/2D muda.
-    LaunchedEffect(map, mode, autoZoom) {
+    // Troca o estilo quando o modo 3D/2D ou o nome das ruas muda.
+    LaunchedEffect(map, mode, autoZoom, streetNames) {
         val m = map ?: return@LaunchedEffect
         style = null
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(mode, autoZoom))) { loaded ->
+        m.setStyle(Style.Builder().fromJson(MapStyle.json(mode, autoZoom, streetNames))) { loaded ->
             RouteOverlay.install(loaded)
             style = loaded
         }

@@ -19,6 +19,8 @@ data class Settings(
     /** No modo automático, abaixo deste zoom o mapa vira 2D. */
     val autoZoom: Int = 15,
     val widgetSameMode: Boolean = true,
+    /** Nome das ruas no mapa do app. */
+    val streetNames: Boolean = true,
     val intervalSeconds: Int = 60,
     val onlyWhenMoving: Boolean = true,
     val trackingEnabled: Boolean = false,
@@ -35,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val interval = intPreferencesKey("interval_seconds")
         val onlyMoving = booleanPreferencesKey("only_moving")
         val tracking = booleanPreferencesKey("tracking_enabled")
+        val streetNames = booleanPreferencesKey("street_names")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -46,6 +49,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWidgetSameMode(value: Boolean) = edit { it[Keys.widgetSameMode] = value }
     suspend fun setInterval(seconds: Int) = edit { it[Keys.interval] = seconds }
     suspend fun setOnlyWhenMoving(value: Boolean) = edit { it[Keys.onlyMoving] = value }
+    suspend fun setStreetNames(value: Boolean) = edit { it[Keys.streetNames] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
@@ -59,5 +63,6 @@ class SettingsRepository(private val context: Context) {
         intervalSeconds = this[Keys.interval] ?: 60,
         onlyWhenMoving = this[Keys.onlyMoving] ?: true,
         trackingEnabled = this[Keys.tracking] ?: false,
+        streetNames = this[Keys.streetNames] ?: true,
     )
 }

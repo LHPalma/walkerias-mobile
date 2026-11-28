@@ -42,6 +42,10 @@ Depois de instalar, segure na tela inicial › Widgets › **Walkerias · rota d
 - **Sempre 3D:** prédios 3D desde o zoom 13.
 - **Só 2D:** sem extrusão e câmera sem inclinação.
 
+O nome das ruas (fonte Noto Sans do OpenFreeMap, em cinza e maiúsculas) aparece por cima
+dos prédios: avenidas a partir do zoom 13, ruas menores a partir do 15. Dá para desligar
+em Ajustes › Mapa. O widget fica sem nomes, porque no tamanho dele o texto não seria legível.
+
 O widget segue o mesmo modo, a não ser que "Usar o mesmo modo no widget" esteja desligado
 (aí ele fica sempre em 2D).
 

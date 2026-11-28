@@ -101,6 +101,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onMapMode = vm::setMapMode,
                     onAutoZoom = vm::setAutoZoom,
                     onWidgetSameMode = vm::setWidgetSameMode,
+                    onStreetNames = vm::setStreetNames,
                     onInterval = vm::setInterval,
                     onOnlyMoving = vm::setOnlyWhenMoving,
                     onDeleteHistory = vm::deleteHistory,

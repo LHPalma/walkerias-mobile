@@ -56,6 +56,7 @@ fun AjustesScreen(
     onMapMode: (MapMode) -> Unit,
     onAutoZoom: (Int) -> Unit,
     onWidgetSameMode: (Boolean) -> Unit,
+    onStreetNames: (Boolean) -> Unit = {},
     onInterval: (Int) -> Unit,
     onOnlyMoving: (Boolean) -> Unit,
     onDeleteHistory: () -> Unit,
@@ -115,6 +116,9 @@ fun AjustesScreen(
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+        SwitchRow("Nome das ruas", "avenidas a partir do zoom 13, ruas a partir do 15", settings.streetNames, onStreetNames)
 
         Spacer(Modifier.height(24.dp))
         SectionLabel("WIDGET", Modifier.padding(bottom = 4.dp))
