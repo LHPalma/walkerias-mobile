@@ -75,7 +75,8 @@ fun HojeScreen(
             PixelArrow(left = false, enabled = !isToday, description = "Próximo dia") { onShiftDay(1) }
         }
 
-        val here = rememberHere(active = isToday && stats.isEmpty)
+        // Hoje: posição atual para o pin (sem rota) e para o botão de centralizar.
+        val here = rememberHere(active = isToday)
         Box(
             Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(300.dp)
                 .border(1.dp, Walkerias.Line).background(Walkerias.Panel)
@@ -89,7 +90,7 @@ fun HojeScreen(
                 RouteMap(
                     stats = stats, mode = settings.mapMode, autoZoom = settings.autoZoom,
                     showNow = isToday && (settings.trackingEnabled || demoRunning),
-                    here = here, modifier = Modifier.fillMaxSize()
+                    here = here, fitKey = day, modifier = Modifier.fillMaxSize()
                 )
                 val chip = when {
                     demoRunning -> "SIMULANDO ${(demoProgress * 100).toInt()}%"

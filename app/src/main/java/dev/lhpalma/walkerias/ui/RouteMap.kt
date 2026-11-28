@@ -1,6 +1,16 @@
 package dev.lhpalma.walkerias.ui
 
+import android.annotation.SuppressLint
 import android.os.Bundle
+import android.view.MotionEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,8 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -18,6 +35,7 @@ import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.RouteOverlay
+import dev.lhpalma.walkerias.ui.theme.Walkerias
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -25,7 +43,20 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-/** Mapa ao vivo da tela Hoje: dá para girar, inclinar e dar zoom. */
+/** O que a câmera está seguindo. */
+private enum class Follow {
+    /** Enquadra a rota inteira (padrão ao abrir um dia). */
+    ROUTE,
+    /** Você arrastou o mapa: a câmera fica onde você deixou. */
+    FREE,
+    /** Você tocou em "centralizar": a câmera acompanha sua posição. */
+    ME,
+}
+
+private const val ME_ZOOM = 16.5
+
+/** Mapa ao vivo da tela Hoje: dá para arrastar, girar, inclinar e dar zoom. */
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun RouteMap(
     stats: DayStats,
@@ -33,14 +64,17 @@ fun RouteMap(
     autoZoom: Int,
     showNow: Boolean,
     modifier: Modifier = Modifier,
-    /** Posição atual, usada quando o dia ainda não tem rota. */
+    /** Posição atual do GPS (só hoje). Sem rota, vira o pin no mapa. */
     here: LatLng? = null,
+    /** Muda quando o dia mostrado muda: volta a enquadrar a rota. */
+    fitKey: Any? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember { MapView(context).apply { onCreate(Bundle()) } }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    var follow by remember(fitKey) { mutableStateOf(Follow.ROUTE) }
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -61,18 +95,44 @@ fun RouteMap(
         }
     }
 
-    AndroidView(factory = {
-        mapView.also { view ->
-            view.getMapAsync { m ->
-                m.uiSettings.isLogoEnabled = false
-                m.uiSettings.isCompassEnabled = false
-                m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
-                // Além disso não há mais detalhe nos dados do mapa: só fundo vazio.
-                m.setMaxZoomPreference(19.0)
-                map = m
+    Box(modifier) {
+        AndroidView(factory = {
+            mapView.also { view ->
+                // Enquanto o dedo estiver no mapa, a tela não rola: o gesto é todo do mapa.
+                view.setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                    false // deixa o próprio mapa tratar o gesto
+                }
+                view.getMapAsync { m ->
+                    m.uiSettings.isLogoEnabled = false
+                    m.uiSettings.isCompassEnabled = false
+                    m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
+                    // Além disso não há mais detalhe nos dados do mapa: só fundo vazio.
+                    m.setMaxZoomPreference(19.0)
+                    // Arrastou com o dedo: para de reenquadrar sozinho.
+                    m.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                            follow = Follow.FREE
+                        }
+                    }
+                    map = m
+                }
             }
+        }, modifier = Modifier.fillMaxSize())
+
+        val target = here ?: stats.last?.let { LatLng(it.lat, it.lon) }
+        if (target != null) {
+            RecenterButton(
+                active = follow == Follow.ME,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            ) { follow = Follow.ME }
         }
-    }, modifier = modifier)
+    }
 
     // Troca o estilo quando o modo 3D/2D muda.
     LaunchedEffect(map, mode, autoZoom) {
@@ -84,26 +144,77 @@ fun RouteMap(
         }
     }
 
-    // Atualiza a rota (ou o pin) e enquadra a câmera.
+    // Desenha a rota (ou só o pin) sempre que os dados mudam.
     LaunchedEffect(style, stats, showNow, here) {
-        val m = map ?: return@LaunchedEffect
         val s = style ?: return@LaunchedEffect
         if (stats.isEmpty) {
-            val p = here ?: return@LaunchedEffect
-            RouteOverlay.showHere(s, p.latitude, p.longitude)
-            val camera = CameraPosition.Builder().target(p).zoom(16.5).tilt(MapStyle.tiltFor(mode)).build()
-            m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
-            return@LaunchedEffect
+            here?.let { RouteOverlay.showHere(s, it.latitude, it.longitude) }
+        } else {
+            RouteOverlay.update(s, stats, showNow)
         }
-        RouteOverlay.update(s, stats, showNow)
-        val bounds = RouteOverlay.bounds(stats) ?: return@LaunchedEffect
-        val padding = (48 * context.resources.displayMetrics.density).toInt()
-        val fitted = m.getCameraForLatLngBounds(
-            bounds, intArrayOf(padding, padding, padding, padding), 0.0, MapStyle.tiltFor(mode)
-        ) ?: return@LaunchedEffect
-        val camera = CameraPosition.Builder(fitted)
-            .zoom(minOf(fitted.zoom, RouteOverlay.MAX_FIT_ZOOM))
-            .build()
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
+    }
+
+    // Move a câmera conforme o modo de acompanhamento.
+    LaunchedEffect(style, follow, stats, here) {
+        val m = map ?: return@LaunchedEffect
+        if (style == null) return@LaunchedEffect
+        val tilt = MapStyle.tiltFor(mode)
+        when (follow) {
+            Follow.FREE -> Unit
+            Follow.ME -> {
+                val p = here ?: stats.last?.let { LatLng(it.lat, it.lon) } ?: return@LaunchedEffect
+                val zoom = maxOf(m.cameraPosition.zoom, ME_ZOOM)
+                m.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder().target(p).zoom(zoom).tilt(tilt).build()
+                    ), 600
+                )
+            }
+            Follow.ROUTE -> {
+                if (stats.isEmpty) {
+                    val p = here ?: return@LaunchedEffect
+                    m.animateCamera(
+                        CameraUpdateFactory.newCameraPosition(
+                            CameraPosition.Builder().target(p).zoom(ME_ZOOM).tilt(tilt).build()
+                        ), 600
+                    )
+                    return@LaunchedEffect
+                }
+                val bounds = RouteOverlay.bounds(stats) ?: return@LaunchedEffect
+                val padding = (48 * context.resources.displayMetrics.density).toInt()
+                val fitted = m.getCameraForLatLngBounds(
+                    bounds, intArrayOf(padding, padding, padding, padding), 0.0, tilt
+                ) ?: return@LaunchedEffect
+                val camera = CameraPosition.Builder(fitted)
+                    .zoom(minOf(fitted.zoom, RouteOverlay.MAX_FIT_ZOOM))
+                    .build()
+                m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
+            }
+        }
+    }
+}
+
+/** Botão quadrado com uma mira pixelada. Aceso (branco) enquanto acompanha sua posição. */
+@Composable
+private fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val bg = if (active) Walkerias.Text else Walkerias.Bg
+    val fg = if (active) Walkerias.Bg else Walkerias.Text
+    Box(
+        modifier = modifier.size(44.dp)
+            .background(bg)
+            .border(1.dp, if (active) Walkerias.Text else Walkerias.LineStrong)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Centralizar na minha posição" },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Mira 9x9 em pixels: anel quadrado com hastes e ponto central.
+        Canvas(Modifier.size(18.dp)) {
+            val px = size.width / 9f
+            fun cell(x: Int, y: Int) = drawRect(fg, Offset(x * px, y * px), Size(px, px))
+            for (i in 2..6) { cell(i, 2); cell(i, 6); cell(2, i); cell(6, i) }
+            cell(4, 0); cell(4, 1); cell(4, 7); cell(4, 8)
+            cell(0, 4); cell(1, 4); cell(7, 4); cell(8, 4)
+            cell(4, 4)
+        }
     }
 }
