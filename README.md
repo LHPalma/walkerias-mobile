@@ -30,6 +30,7 @@ Depois de instalar, segure na tela inicial › Widgets › **Walkerias · rota d
 | Estilo do mapa (cinza, prédios 3D pela altura real) | `map/MapStyle.kt` |
 | Widget: retrato do mapa gerado a cada 15 min ou ao gravar | `widget/` |
 | Telas: Hoje, Histórico, Ajustes e Ativar (permissões) | `ui/` |
+| Simulação de caminhada (debug) | `location/DemoWalker.kt` |
 
 ### Modos do mapa
 

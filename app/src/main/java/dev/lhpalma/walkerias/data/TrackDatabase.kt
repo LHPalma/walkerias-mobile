@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
 object PointSource {
     const val APP = "app"
     const val GOOGLE = "google"
+    /** Pontos do modo de simulação. */
+    const val DEMO = "demo"
 }
 
 @Entity(
@@ -56,6 +58,9 @@ interface TrackDao {
 
     @Query("DELETE FROM track_points")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM track_points WHERE source = :source")
+    suspend fun deleteBySource(source: String)
 }
 
 @Database(entities = [TrackPoint::class], version = 1, exportSchema = true)

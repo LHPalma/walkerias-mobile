@@ -55,6 +55,7 @@ fun AjustesScreen(
     onInterval: (Int) -> Unit,
     onOnlyMoving: (Boolean) -> Unit,
     onDeleteHistory: () -> Unit,
+    onClearDemo: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -110,6 +111,16 @@ fun AjustesScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Apagar histórico", style = Walkerias.body, modifier = Modifier.weight(1f))
+            Text(">", style = Walkerias.small)
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClearDemo),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Apagar dados da simulação", style = Walkerias.body)
+                Text("remove só os pontos de \"Simular caminhada\"", style = Walkerias.small)
+            }
             Text(">", style = Walkerias.small)
         }
         Spacer(Modifier.height(16.dp))

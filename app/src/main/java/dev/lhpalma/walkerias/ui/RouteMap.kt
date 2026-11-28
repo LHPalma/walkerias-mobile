@@ -18,7 +18,9 @@ import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.RouteOverlay
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -31,6 +33,8 @@ fun RouteMap(
     autoZoom: Int,
     showNow: Boolean,
     modifier: Modifier = Modifier,
+    /** Posição atual, usada quando o dia ainda não tem rota. */
+    here: LatLng? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -78,10 +82,17 @@ fun RouteMap(
         }
     }
 
-    // Atualiza a rota e enquadra a câmera.
-    LaunchedEffect(style, stats, showNow) {
+    // Atualiza a rota (ou o pin) e enquadra a câmera.
+    LaunchedEffect(style, stats, showNow, here) {
         val m = map ?: return@LaunchedEffect
         val s = style ?: return@LaunchedEffect
+        if (stats.isEmpty) {
+            val p = here ?: return@LaunchedEffect
+            RouteOverlay.showHere(s, p.latitude, p.longitude)
+            val camera = CameraPosition.Builder().target(p).zoom(16.5).tilt(MapStyle.tiltFor(mode)).build()
+            m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
+            return@LaunchedEffect
+        }
         RouteOverlay.update(s, stats, showNow)
         val bounds = RouteOverlay.bounds(stats) ?: return@LaunchedEffect
         val padding = (48 * context.resources.displayMetrics.density).toInt()

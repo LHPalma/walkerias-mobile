@@ -16,7 +16,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.location.Permissions
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
+import org.maplibre.android.geometry.LatLng
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -48,6 +60,9 @@ fun HojeScreen(
     settings: Settings,
     onShiftDay: (Long) -> Unit,
     onToggleTracking: () -> Unit,
+    demoRunning: Boolean = false,
+    demoProgress: Float = 0f,
+    onToggleDemo: () -> Unit = {},
 ) {
     val isToday = day == LocalDate.now()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -60,28 +75,56 @@ fun HojeScreen(
             PixelArrow(left = false, enabled = !isToday, description = "Próximo dia") { onShiftDay(1) }
         }
 
+        val here = rememberHere(active = isToday && stats.isEmpty)
         Box(
             Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(300.dp)
                 .border(1.dp, Walkerias.Line).background(Walkerias.Panel)
         ) {
-            if (stats.isEmpty) {
+            if (stats.isEmpty && !isToday) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (isToday) "NADA GRAVADO HOJE" else "NADA GRAVADO NESTE DIA", style = Walkerias.pixel.copy(color = Walkerias.Muted))
-                    if (isToday && !settings.trackingEnabled) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Inicie a gravação para ver a rota aqui.", style = Walkerias.small)
-                    }
+                    Text("NADA GRAVADO NESTE DIA", style = Walkerias.pixel.copy(color = Walkerias.Muted))
                 }
             } else {
+                // Hoje sem rota: mapa aberto com o pin de onde você está.
                 RouteMap(
                     stats = stats, mode = settings.mapMode, autoZoom = settings.autoZoom,
-                    showNow = isToday && settings.trackingEnabled, modifier = Modifier.fillMaxSize()
+                    showNow = isToday && (settings.trackingEnabled || demoRunning),
+                    here = here, modifier = Modifier.fillMaxSize()
                 )
+                val chip = when {
+                    demoRunning -> "SIMULANDO ${(demoProgress * 100).toInt()}%"
+                    stats.isEmpty && settings.trackingEnabled -> "AGUARDANDO O 1º PONTO"
+                    stats.isEmpty -> "VOCÊ ESTÁ AQUI"
+                    else -> "${stats.path.size} PONTOS"
+                }
                 Text(
-                    "${stats.path.size} PONTOS", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.TextSoft),
+                    chip, style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.TextSoft),
                     modifier = Modifier.padding(8.dp).background(Walkerias.Bg).border(1.dp, Walkerias.Line).padding(horizontal = 6.dp, vertical = 2.dp)
                 )
+                if (stats.isEmpty && here == null) {
+                    Text(
+                        "Buscando sua posição…", style = Walkerias.small,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
             }
+        }
+        if (isToday && stats.isEmpty) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(
+                    if (settings.trackingEnabled)
+                        "Gravando. Dentro de casa o GPS costuma ser impreciso e o app descarta essas leituras; a rota aparece quando você se movimentar."
+                    else "Inicie a gravação para ver a rota aqui.",
+                    style = Walkerias.small
+                )
+            }
+        }
+        if (isToday && (stats.isEmpty || demoRunning)) {
+            BlockButton(
+                text = if (demoRunning) "PARAR SIMULAÇÃO" else "SIMULAR CAMINHADA",
+                onClick = onToggleDemo, primary = false,
+                modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()
+            )
         }
 
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,4 +190,34 @@ private fun TimelineRow(marker: @Composable () -> Unit, title: String, time: Str
         Text(time, style = Walkerias.small.copy(fontSize = 12.sp))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Walkerias.LineSoft))
+}
+
+/** Posição atual para o mapa de hoje sem rota. Atualiza a cada 15 s se você se mover 30 m. */
+@SuppressLint("MissingPermission")
+@Composable
+private fun rememberHere(active: Boolean): LatLng? {
+    val context = LocalContext.current
+    val here by produceState<LatLng?>(initialValue = null, active) {
+        if (!active || !Permissions.hasFine(context)) return@produceState
+        val client = LocationServices.getFusedLocationProviderClient(context)
+        while (true) {
+            try {
+                val loc = client.getCurrentLocation(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token
+                ).await() ?: client.lastLocation.await()
+                if (loc != null) {
+                    val prev = value
+                    if (prev == null || StatsCalculator.haversine(prev.latitude, prev.longitude, loc.latitude, loc.longitude) > 30) {
+                        value = LatLng(loc.latitude, loc.longitude)
+                    }
+                }
+            } catch (e: SecurityException) {
+                return@produceState
+            } catch (e: Exception) {
+                // Sem sinal no momento: tenta de novo na próxima volta.
+            }
+            delay(15_000)
+        }
+    }
+    return here
 }

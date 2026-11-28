@@ -18,6 +18,7 @@ import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.Format
 import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.location.DemoWalker
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -69,7 +70,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
         val mode = if (settings.widgetSameMode) settings.mapMode else MapMode.ONLY_2D
         val bitmap = if (stats.isEmpty) null else SnapshotRenderer.render(
             ctx, stats, mode, settings.autoZoom,
-            widthPx = MAP_W, heightPx = MAP_H, showNow = settings.trackingEnabled
+            widthPx = MAP_W, heightPx = MAP_H, showNow = settings.trackingEnabled || DemoWalker.running.value
         )
         val file = WidgetUpdater.mapFile(ctx)
         if (bitmap != null) {
@@ -91,7 +92,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
                 prefs[WidgetKeys.moving] = Format.duration(stats.movingMillis)
                 prefs[WidgetKeys.stops] = stats.stops.size.toString()
                 prefs[WidgetKeys.lastTime] = lastTime
-                prefs[WidgetKeys.tracking] = settings.trackingEnabled
+                prefs[WidgetKeys.tracking] = settings.trackingEnabled || DemoWalker.running.value
                 prefs[WidgetKeys.hasMap] = file.exists()
                 prefs[WidgetKeys.mapVersion] = version
             }

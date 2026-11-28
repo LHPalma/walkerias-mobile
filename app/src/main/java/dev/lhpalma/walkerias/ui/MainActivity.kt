@@ -43,6 +43,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val stats by vm.dayStats.collectAsStateWithLifecycle()
     val month by vm.shownMonth.collectAsStateWithLifecycle()
     val distances by vm.monthDistances.collectAsStateWithLifecycle()
+    val demoRunning by vm.demoRunning.collectAsStateWithLifecycle()
+    val demoProgress by vm.demoProgress.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -68,6 +70,9 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                             else -> showSetup = true
                         }
                     },
+                    demoRunning = demoRunning,
+                    demoProgress = demoProgress,
+                    onToggleDemo = { if (demoRunning) vm.stopDemo() else vm.startDemo() },
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     month = month, distances = distances,
@@ -82,6 +87,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onInterval = vm::setInterval,
                     onOnlyMoving = vm::setOnlyWhenMoving,
                     onDeleteHistory = vm::deleteHistory,
+                    onClearDemo = { vm.clearDemo() },
                 )
             }
         }

@@ -90,6 +90,17 @@ object RouteOverlay {
         )
     }
 
+    /** Sem rota ainda: mostra só o pin da posição atual (como num app de mapas). */
+    fun showHere(style: Style, lat: Double, lon: Double) {
+        install(style)
+        listOf(SRC_ROUTE, SRC_STOPS, SRC_START).forEach {
+            style.getSourceAs<GeoJsonSource>(it)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        }
+        style.getSourceAs<GeoJsonSource>(SRC_NOW)?.setGeoJson(
+            FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(lon, lat)))
+        )
+    }
+
     /** Retângulo que contém a rota, ou null se não há pontos suficientes. */
     fun bounds(stats: DayStats): LatLngBounds? {
         val pts = stats.path.map { LatLng(it.lat, it.lon) }.distinct()

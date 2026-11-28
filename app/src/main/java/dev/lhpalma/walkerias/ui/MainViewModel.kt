@@ -8,6 +8,7 @@ import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.location.DemoWalker
 import dev.lhpalma.walkerias.location.TrackingService
 import dev.lhpalma.walkerias.widget.WidgetUpdater
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,6 +57,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = shownMonth.value.plusMonths(delta)
         if (!next.isAfter(YearMonth.now())) shownMonth.value = next
     }
+
+    val demoRunning = DemoWalker.running
+    val demoProgress = DemoWalker.progress
+
+    fun startDemo() { selectedDay.value = LocalDate.now(); DemoWalker.start(ctx) }
+    fun stopDemo() = DemoWalker.stop()
+    fun clearDemo() = viewModelScope.launch { DemoWalker.clear(ctx) }
 
     fun startTracking() = TrackingService.start(ctx)
     fun stopTracking() = TrackingService.stop(ctx)

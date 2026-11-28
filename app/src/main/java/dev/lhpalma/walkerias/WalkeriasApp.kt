@@ -6,12 +6,17 @@ import android.app.NotificationManager
 import dev.lhpalma.walkerias.data.SettingsRepository
 import dev.lhpalma.walkerias.data.TrackDatabase
 import dev.lhpalma.walkerias.widget.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.maplibre.android.MapLibre
 
 class WalkeriasApp : Application() {
 
     val database by lazy { TrackDatabase.get(this) }
     val settings by lazy { SettingsRepository(this) }
+    /** Escopo que vive enquanto o app estiver aberto (usado pela simulação). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
