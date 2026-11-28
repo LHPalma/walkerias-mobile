@@ -17,8 +17,12 @@ object MapStyle {
     const val LAYER_STREET_NAMES = "street-names"
     const val LAYER_STREET_NAMES_MAJOR = "street-names-major"
 
-    /** Fontes do próprio OpenFreeMap (Noto Sans). */
-    private const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
+    /**
+     * Glifos da Silkscreen (a fonte pixelada da interface) gerados por tools/glyphs e
+     * guardados nos assets: o texto do mapa não depende de internet.
+     */
+    private const val GLYPHS_URL = "asset://glyphs/{fontstack}/{range}.pbf"
+    const val STREET_FONT = "Silkscreen"
 
     /** Zoom mínimo em que o OpenFreeMap entrega prédios. */
     private const val BUILDINGS_MIN_ZOOM = 13
@@ -91,10 +95,10 @@ object MapStyle {
               "layout": {
                 "symbol-placement": "line",
                 "text-field": ["coalesce", ["get", "name:pt"], ["get", "name"]],
-                "text-font": ["Noto Sans Regular"],
+                "text-font": ["$STREET_FONT"],
                 "text-transform": "uppercase",
-                "text-letter-spacing": 0.12,
-                "text-size": ["interpolate", ["linear"], ["zoom"], 13, 9, 17, 12, 19, 14],
+                "text-letter-spacing": 0.05,
+                "text-size": ["step", ["zoom"], 12, 17, 16],
                 "text-max-angle": 30,
                 "symbol-spacing": 280,
                 "text-rotation-alignment": "map",

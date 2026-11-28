@@ -35,6 +35,23 @@ class MapStyleTest {
     }
 
     @Test
+    fun fonteDasRuasEstaNosAssets() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fonts = layers(MapStyle.json(MapMode.AUTO, 15, true))
+            .filter { it.getString("type") == "symbol" }
+            .flatMap { l -> l.getJSONObject("layout").getJSONArray("text-font").let { a -> (0 until a.length()).map { a.getString(it) } } }
+            .toSet()
+        assertEquals(setOf(MapStyle.STREET_FONT), fonts)
+        // Todas as faixas existem (o MapLibre pede a faixa de cada caractere do nome).
+        val files = ctx.assets.list("glyphs/${MapStyle.STREET_FONT}")!!.toSet()
+        for (start in 0 until 65536 step 256) assertTrue("$start", "$start-${start + 255}.pbf" in files)
+        // A faixa latina tem o nome da fonte e os glifos (ç, ã, ô...).
+        val latin = ctx.assets.open("glyphs/${MapStyle.STREET_FONT}/0-255.pbf").use { it.readBytes() }
+        assertTrue(latin.size > 10_000)
+        assertTrue(String(latin, Charsets.ISO_8859_1).contains(MapStyle.STREET_FONT))
+    }
+
+    @Test
     fun soDoisDEsconde3D() {
         val b3d = layers(MapStyle.json(MapMode.ONLY_2D, 15)).first { it.getString("id") == MapStyle.LAYER_BUILDING_3D }
         assertEquals("none", b3d.getJSONObject("layout").getString("visibility"))
