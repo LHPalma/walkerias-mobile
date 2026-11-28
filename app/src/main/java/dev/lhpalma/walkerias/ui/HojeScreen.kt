@@ -17,7 +17,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import android.annotation.SuppressLint
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import dev.lhpalma.walkerias.ui.components.DayPickerDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
@@ -64,15 +71,27 @@ fun HojeScreen(
     demoRunning: Boolean = false,
     demoProgress: Float = 0f,
     onToggleDemo: () -> Unit = {},
+    daysWithData: Set<LocalDate> = emptySet(),
+    onPickDay: (LocalDate) -> Unit = {},
 ) {
     val isToday = day == LocalDate.now()
+    var showPicker by remember { mutableStateOf(false) }
+    if (showPicker) {
+        DayPickerDialog(initial = day, daysWithData = daysWithData, onPick = onPickDay, onDismiss = { showPicker = false })
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             PixelArrow(left = true, enabled = true, description = "Dia anterior") { onShiftDay(-1) }
-            Text(
-                day.format(dayFmt).uppercase(pt), style = Walkerias.body.copy(fontSize = 13.sp),
-                modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
+            // Toque na data: abre o calendário.
+            Row(
+                Modifier.weight(1f).heightIn(min = 44.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Escolher dia no calendário") { showPicker = true },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(day.format(dayFmt).uppercase(pt), style = Walkerias.body.copy(fontSize = 13.sp))
+                Spacer(Modifier.size(8.dp))
+                CalendarIcon()
+            }
             PixelArrow(left = false, enabled = !isToday, description = "Próximo dia") { onShiftDay(1) }
         }
 
@@ -223,4 +242,18 @@ private fun rememberHere(active: Boolean): LatLng? {
         }
     }
     return here
+}
+
+/** Calendário pixelado 9x9 ao lado da data. */
+@Composable
+private fun CalendarIcon() {
+    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+        val px = size.width / 9f
+        val c = Walkerias.TextSoft
+        fun cell(x: Int, y: Int) = drawRect(c, androidx.compose.ui.geometry.Offset(x * px, y * px), androidx.compose.ui.geometry.Size(px, px))
+        for (x in 0..8) { cell(x, 1); cell(x, 2); cell(x, 8) }
+        for (y in 1..8) { cell(0, y); cell(8, y) }
+        cell(2, 0); cell(6, 0)
+        for (x in listOf(2, 4, 6)) { cell(x, 4); cell(x, 6) }
+    }
 }

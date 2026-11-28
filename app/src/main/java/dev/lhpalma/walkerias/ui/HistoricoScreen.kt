@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.domain.Format
 import dev.lhpalma.walkerias.ui.components.BlockButton
+import dev.lhpalma.walkerias.ui.components.DayPickerDialog
 import dev.lhpalma.walkerias.ui.components.PixelArrow
 import dev.lhpalma.walkerias.ui.components.Tile
 import dev.lhpalma.walkerias.ui.theme.Walkerias
@@ -56,7 +59,15 @@ fun HistoricoScreen(
     distances: Map<LocalDate, Double>,
     onShiftMonth: (Long) -> Unit,
     onOpenDay: (LocalDate) -> Unit,
+    daysWithData: Set<LocalDate> = emptySet(),
 ) {
+    var showPicker by remember { mutableStateOf(false) }
+    if (showPicker) {
+        DayPickerDialog(
+            initial = if (YearMonth.from(LocalDate.now()) == month) LocalDate.now() else month.atEndOfMonth(),
+            daysWithData = daysWithData, onPick = onOpenDay, onDismiss = { showPicker = false }
+        )
+    }
     val today = LocalDate.now()
     var selected by remember(month) { mutableStateOf(if (YearMonth.from(today) == month) today else month.atEndOfMonth()) }
 
@@ -65,7 +76,9 @@ fun HistoricoScreen(
             PixelArrow(true, true, "Mês anterior") { onShiftMonth(-1) }
             Text(
                 month.format(DateTimeFormatter.ofPattern("MMMM yyyy", pt)).uppercase(pt),
-                style = Walkerias.pixel.copy(fontSize = 14.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
+                style = Walkerias.pixel.copy(fontSize = 14.sp), textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).wrapContentHeight()
+                    .clickable(role = Role.Button, onClickLabel = "Escolher dia no calendário") { showPicker = true }
             )
             PixelArrow(false, month < YearMonth.from(today), "Próximo mês") { onShiftMonth(1) }
         }

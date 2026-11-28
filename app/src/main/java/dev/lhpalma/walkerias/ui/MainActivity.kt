@@ -46,6 +46,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val demoRunning by vm.demoRunning.collectAsStateWithLifecycle()
     val demoProgress by vm.demoProgress.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
+    val daysWithData by vm.daysWithData.collectAsStateWithLifecycle()
     val importStatus by vm.importStatus.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
@@ -75,11 +76,14 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     demoRunning = demoRunning,
                     demoProgress = demoProgress,
                     onToggleDemo = { if (demoRunning) vm.stopDemo() else vm.startDemo() },
+                    daysWithData = daysWithData,
+                    onPickDay = vm::selectDay,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     month = month, distances = distances,
                     onShiftMonth = vm::shiftMonth,
                     onOpenDay = { vm.selectDay(it); tab = Tab.HOJE },
+                    daysWithData = daysWithData,
                 )
                 Tab.AJUSTES -> AjustesScreen(
                     settings = settings,

@@ -52,6 +52,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** Dias que têm algum ponto gravado, para o calendário. */
+    val daysWithData: StateFlow<Set<LocalDate>> = dao.observeDayCounts()
+        .map { list -> list.map { LocalDate.ofEpochDay(it.day) }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     fun selectDay(day: LocalDate) { selectedDay.value = minOf(day, LocalDate.now()) }
     fun shiftDay(delta: Long) = selectDay(selectedDay.value.plusDays(delta))
     fun shiftMonth(delta: Long) {
