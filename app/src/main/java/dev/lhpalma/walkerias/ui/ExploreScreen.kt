@@ -384,6 +384,7 @@ private fun ExploreMap(
     var cameraTick by remember { mutableStateOf(0) }
     var fog by remember { mutableStateOf<ExploreLayers.FogArea?>(null) }
     var bearing by remember { mutableStateOf(0.0) }
+    var following by remember { mutableStateOf(false) }
     /** Centro (linha, coluna) da imagem de névoa; muda só quando a câmera chega perto da borda. */
     var fogCenter by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
@@ -433,6 +434,9 @@ private fun ExploreMap(
                     m.uiSettings.isLogoEnabled = false
                     m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
                     m.uiSettings.isRotateGesturesEnabled = true
+                    m.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
+                    }
                     m.uiSettings.isTiltGesturesEnabled = threeD
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
                     // Mais longe que isso a névoa não cabe numa imagem só.
@@ -467,7 +471,9 @@ private fun ExploreMap(
             Modifier.align(Alignment.BottomEnd).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
         ) {
-            CompassButton(bearing) { map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
+            CompassButton(bearing, following = following) {
+                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
+            }
             // 3D inclinado (cutscene) ou 2D chapado, como no mapa do HOJE
             Box(
                 Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
@@ -485,6 +491,14 @@ private fun ExploreMap(
     }
 
     // Liga/desliga o 3D sem recriar o mapa: inclina a câmera e troca o estilo (prédios).
+    // Modo bússola: a frente do mapa vai para onde o celular aponta.
+    val heading by rememberHeading(following, here)
+    LaunchedEffect(map, heading) {
+        val m = map ?: return@LaunchedEffect
+        val h = heading ?: return@LaunchedEffect
+        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
+    }
+
     LaunchedEffect(map, threeD) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.isTiltGesturesEnabled = threeD

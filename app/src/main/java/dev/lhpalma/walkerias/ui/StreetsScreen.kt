@@ -283,6 +283,7 @@ private fun StreetsMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var bearing by remember { mutableStateOf(0.0) }
+    var following by remember { mutableStateOf(false) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
     val currentStreets by rememberUpdatedState(streets)
     val currentRegions by rememberUpdatedState(regions)
@@ -324,6 +325,9 @@ private fun StreetsMap(
                     m.uiSettings.isLogoEnabled = false
                     m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
                     m.uiSettings.isRotateGesturesEnabled = true
+                    m.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
+                    }
                     m.addOnCameraMoveListener { bearing = m.cameraPosition.bearing }
                     m.uiSettings.isTiltGesturesEnabled = threeD
                     m.setMaxPitchPreference(STREETS_MAX_TILT)
@@ -350,7 +354,9 @@ private fun StreetsMap(
             Modifier.align(Alignment.BottomEnd).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
         ) {
-            CompassButton(bearing) { map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
+            CompassButton(bearing, following = following) {
+                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
+            }
             Box(
                 Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
                     .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
@@ -367,6 +373,14 @@ private fun StreetsMap(
     }
 
     // Liga/desliga o 3D: inclina a câmera; o estilo (prédios) troca no efeito de baixo.
+    // Modo bússola: a frente do mapa vai para onde o celular aponta.
+    val heading by rememberHeading(following, here)
+    LaunchedEffect(map, heading) {
+        val m = map ?: return@LaunchedEffect
+        val h = heading ?: return@LaunchedEffect
+        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
+    }
+
     LaunchedEffect(map, threeD) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.isTiltGesturesEnabled = threeD

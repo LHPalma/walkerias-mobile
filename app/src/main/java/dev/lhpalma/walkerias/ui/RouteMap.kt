@@ -81,6 +81,7 @@ fun RouteMap(
     val mapView = remember { MapView(context).apply { onCreate(Bundle()) } }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var bearing by remember { mutableStateOf(0.0) }
+    var following by remember { mutableStateOf(false) }
     var style by remember { mutableStateOf<Style?>(null) }
     var follow by remember(fitKey) { mutableStateOf(Follow.ROUTE) }
 
@@ -127,6 +128,7 @@ fun RouteMap(
                     m.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                             follow = Follow.FREE
+                            following = false
                         }
                     }
                     map = m
@@ -139,13 +141,21 @@ fun RouteMap(
             Modifier.align(Alignment.BottomEnd).padding(8.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
-            CompassButton(bearing) {
-                map?.let { m -> m.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
+            CompassButton(bearing, following = following) {
+                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
             }
             if (target != null) {
                 RecenterButton(active = follow == Follow.ME) { follow = Follow.ME }
             }
         }
+    }
+
+    // Modo bússola: a frente do mapa vai para onde o celular aponta.
+    val heading by rememberHeading(following, here ?: stats.last?.let { LatLng(it.lat, it.lon) })
+    LaunchedEffect(map, heading) {
+        val m = map ?: return@LaunchedEffect
+        val h = heading ?: return@LaunchedEffect
+        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
     }
 
     // Troca o estilo quando o modo 3D/2D ou o nome das ruas muda.
@@ -234,16 +244,17 @@ internal fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onCl
 }
 
 /**
- * Bússola pixelada: a agulha (norte amarelo, sul apagado) gira com o mapa. Toque volta o
- * norte para cima.
+ * Bússola pixelada: a agulha (norte amarelo, sul apagado) gira com o mapa.
+ * Toque alterna entre "norte para cima" e "seguindo o celular" ([following], borda amarela),
+ * em que o mapa gira para a frente ficar para onde você está apontando.
  */
 @Composable
-internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, following: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = modifier.size(44.dp)
             .background(Walkerias.Bg)
-            .border(1.dp, Walkerias.LineStrong)
-            .clickable(role = Role.Button, onClickLabel = "Norte para cima", onClick = onClick)
+            .border(if (following) 2.dp else 1.dp, if (following) Color(0xFFF2C94C) else Walkerias.LineStrong)
+            .clickable(role = Role.Button, onClickLabel = if (following) "Voltar o norte para cima" else "Girar o mapa com o celular", onClick = onClick)
             .semantics { contentDescription = "Bússola: ${((360 - bearing) % 360).toInt()} graus" },
         contentAlignment = Alignment.Center,
     ) {
