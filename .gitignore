@@ -35,3 +35,9 @@ local.properties
 *.iml
 .kotlin/
 .DS_Store
+
+# O wrapper precisa ir para o repositório: sem ele o ./gradlew não roda num clone limpo (e no CI).
+!gradle/wrapper/gradle-wrapper.jar
+
+# Python (tools/glyphs)
+__pycache__/
