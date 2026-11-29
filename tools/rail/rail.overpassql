@@ -1,0 +1,10 @@
+[out:json][timeout:600];
+area(3600298285)->.sp;
+rel(area.sp)["type"="route"]["route"~"^(subway|train|light_rail|monorail|tram)$"]->.r;
+.r out geom;
+node(r.r)->.n;
+.n out;
+rel(br.r)["type"="route_master"];
+out tags;
+nwr(around.n:400)["railway"="station"];
+out tags center;

@@ -60,6 +60,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val streetStatus by vm.streetStatus.collectAsStateWithLifecycle()
     val hotspotsSummary by vm.hotspotsSummary.collectAsStateWithLifecycle()
     val checkIn by vm.checkIn.collectAsStateWithLifecycle()
+    val railSummary by vm.railSummary.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -100,6 +101,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { vm.downloadStreets() },
                     hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = vm::checkIn,
                     onToggle3d = { vm.setExplore3d(!settings.explore3d) },
+                    rail = railSummary,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,

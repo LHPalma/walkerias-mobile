@@ -180,6 +180,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val streetStatus: StateFlow<String?> = dev.lhpalma.walkerias.data.streets.StreetRepository.status
 
+    // ---------- Linhas de trem e metrô ----------
+    private val railDao = ctx.app.database.railDao()
+
+    val railSummary: StateFlow<dev.lhpalma.walkerias.domain.rail.RailSummary> = combine(
+        dev.lhpalma.walkerias.data.rail.RailRepository.network, railDao.observeStations(), railDao.observeHops(),
+    ) { net, st, hops ->
+        dev.lhpalma.walkerias.domain.rail.RailSummary(
+            net,
+            st.associate { it.station to if (it.visitedMillis != null) dev.lhpalma.walkerias.domain.rail.StationState.VISITED else dev.lhpalma.walkerias.domain.rail.StationState.PASSED },
+            st.mapNotNull { v -> v.visitedMillis?.let { v.station to it } }.toMap(),
+            hops.map { it.line to it.hop }.toSet(),
+        )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), dev.lhpalma.walkerias.domain.rail.RailSummary.EMPTY)
+
     // ---------- Hotspots ----------
     private val hotspotDao = ctx.app.database.hotspotDao()
 
@@ -224,6 +239,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dev.lhpalma.walkerias.data.streets.StreetRepository.load(ctx, RegionRepository.load(ctx))
             dev.lhpalma.walkerias.data.hotspots.HotspotRepository.load(ctx)
+            dev.lhpalma.walkerias.data.rail.RailRepository.load(ctx)
             dao.latest()?.let { lastPoint.value = org.maplibre.android.geometry.LatLng(it.lat, it.lon) }
         }
     }
@@ -325,6 +341,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         exploreDao.clearVisits()
         exploreDao.clearAllStreets()
         hotspotDao.clear()
+        railDao.clearStations(); railDao.clearHops()
         WidgetUpdater.refreshNow(ctx)
     }
 

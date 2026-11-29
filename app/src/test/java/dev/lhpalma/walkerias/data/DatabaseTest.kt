@@ -220,3 +220,18 @@ class MigrationV6Test {
         db.close()
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+class MigrationV7Test {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), TrackDatabase::class.java)
+
+    @Test
+    fun v6ParaV7CriaAColecaoDeLinhas() {
+        helper.createDatabase("mig7", 6).close()
+        val db = helper.runMigrationsAndValidate("mig7", 7, true)
+        db.query("SELECT COUNT(*) FROM rail_stations").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM rail_hops").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.close()
+    }
+}

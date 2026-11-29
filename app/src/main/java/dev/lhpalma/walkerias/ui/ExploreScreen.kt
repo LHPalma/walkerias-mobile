@@ -103,6 +103,7 @@ fun ExploreScreen(
     checkIn: CheckInState = CheckInState(),
     onCheckIn: (String) -> Unit = {},
     onToggle3d: () -> Unit = {},
+    rail: dev.lhpalma.walkerias.domain.rail.RailSummary = dev.lhpalma.walkerias.domain.rail.RailSummary.EMPTY,
 ) {
     var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = summary.districts.firstOrNull { it.district.id == selectedId }
@@ -111,11 +112,21 @@ fun ExploreScreen(
     val open = remember(summary) { summary.districts.filter { it.state != DistrictState.NOT_VISITED }.map { it.district.id }.toHashSet() }
     val shownHotspots = remember(hotspots, open) { hotspots.views.filter { it.district in open } }
     val pickedHotspot = shownHotspots.firstOrNull { it.hotspot.id == hotspotId }
-    var streetsMode by rememberSaveable { mutableStateOf(false) }
+    // três mapas que não se misturam: 0 = RUAS, 1 = REGIÕES, 2 = LINHAS
+    var mapTab by rememberSaveable { mutableStateOf(1) }
+    val streetsMode = mapTab == 0
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Segment("RUAS", on = streetsMode, modifier = Modifier.weight(1f)) { streetsMode = true }
-            Segment("REGIÕES", on = !streetsMode, modifier = Modifier.weight(1f)) { streetsMode = false }
+            Segment("RUAS", on = mapTab == 0, modifier = Modifier.weight(1f)) { mapTab = 0 }
+            Segment("REGIÕES", on = mapTab == 1, modifier = Modifier.weight(1f)) { mapTab = 1 }
+            Segment("LINHAS", on = mapTab == 2, modifier = Modifier.weight(1f)) { mapTab = 2 }
+        }
+        if (mapTab == 2) {
+            LinesPanel(
+                rail = rail, autoZoom = settings.autoZoom, here = here, animateCamera = Effect.CAMERA in settings.effects,
+                threeD = settings.explore3d, onToggle3d = onToggle3d, modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            return@Column
         }
         if (streetsMode) {
             StreetsPanel(

@@ -129,7 +129,7 @@ Para testar sem sair de casa: Ajustes › Debug › **Gerar ônibus + metrô de 
 
 ## Explorar
 
-A aba EXPLORAR tem dois mapas, que não se misturam: RUAS e REGIÕES.
+A aba EXPLORAR tem três mapas, que não se misturam: RUAS, REGIÕES e LINHAS.
 
 **RUAS.** Cada rua de cada bairro onde você andou. A rua é **descoberta** quando você anda
 90% dela (a até ~25 m do eixo, para valer pela calçada). As duas pistas de uma avenida contam
@@ -143,6 +143,16 @@ As ruas não vêm no APK: o app baixa do OpenStreetMap (Overpass) as ruas de cad
 você abriu névoa, até 6 bairros por vez, respeitando o "só no Wi-Fi", e já soma os dias
 gravados antes. Entram as vias com nome por onde dá para andar (de residencial a avenida),
 sem rodovia com `foot=no`, túnel ou via privada. Ficam em `files/streets/<bairro>.json`.
+
+**LINHAS.** A coleção de linhas sobre trilhos de SP: Metrô (com monotrilho, ViaQuatro e
+ViaMobilidade), CPTM e TIC: 15 linhas, 184 estações, embutidas no app a partir do
+OpenStreetMap (`tools/rail/build.py`). Cada trecho de metrô/trem do dia vira uma viagem: a
+estação mais perto de onde o trecho começa (até 350 m) é o embarque, a do fim é o desembarque,
+e o caminho entre elas pelos trilhos (com baldeações) é deduzido, já que no túnel quase não há
+GPS. Embarque, desembarque e baldeação deixam a estação **VISITADA**; as do meio ficam **DE
+PASSAGEM**; os trechos entre estações percorridos ficam cheios no mapa. Placar: estações X / Y
+por linha, trechos e linhas completas. Veículo sem modo definido só conta se o GPS estiver
+colado no trilho (para não confundir uma avenida paralela com a linha de trem).
 
 **REGIÕES**: a cidade começa coberta por uma névoa pixelada e vai abrindo onde você anda.
 
