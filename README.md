@@ -122,8 +122,22 @@ Para testar sem sair de casa: Ajustes › Debug › **Gerar ônibus + metrô de 
 
 ## Explorar
 
-Aba EXPLORAR, mapa de **REGIÕES**: a cidade começa coberta por uma névoa pixelada e vai
-abrindo onde você anda.
+A aba EXPLORAR tem dois mapas, que não se misturam: RUAS e REGIÕES.
+
+**RUAS.** Cada rua de cada bairro onde você andou. A rua é **descoberta** quando você anda
+90% dela (a até ~25 m do eixo, para valer pela calçada). As duas pistas de uma avenida contam
+como uma rua só, e a rua que atravessa dois bairros conta uma vez em cada um. O placar é por
+bairro (X / Y ruas) e da cidade (total de ruas descobertas, sem porcentagem). No mapa, o fundo
+fica escurecido e sem nomes: rua a descobrir é um pontilhado apagado, rua andando fica amarela
+(o trecho já andado mais grosso) e rua descoberta fica branca, com o nome. Toque numa rua para
+ver quanto falta.
+
+As ruas não vêm no APK: o app baixa do OpenStreetMap (Overpass) as ruas de cada bairro onde
+você abriu névoa, até 6 bairros por vez, respeitando o "só no Wi-Fi", e já soma os dias
+gravados antes. Entram as vias com nome por onde dá para andar (de residencial a avenida),
+sem rodovia com `foot=no`, túnel ou via privada. Ficam em `files/streets/<bairro>.json`.
+
+**REGIÕES**: a cidade começa coberta por uma névoa pixelada e vai abrindo onde você anda.
 
 - A cidade é dividida em quadrados de ~40 m. Andar, correr ou pedalar abre uma faixa de
   ~30 m de cada lado do caminho; uma parada de 10+ min abre o lugar. Carro, ônibus e metrô

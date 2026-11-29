@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.ui
 
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
+import dev.lhpalma.walkerias.domain.streets.StreetsSummary
 
 import dev.lhpalma.walkerias.data.Effects
 
@@ -82,8 +83,9 @@ import java.util.Locale
 private val Yellow = Color(0xFFF2C94C)
 
 /**
- * Aba EXPLORAR. Por enquanto o mapa de REGIÕES: névoa pixelada que abre onde você andou,
- * bairros com ◇ (não visitado / de passagem) e a % liberada de cada um.
+ * Aba EXPLORAR, com dois mapas que não se misturam:
+ * - RUAS: cada rua dos bairros onde você andou, descoberta com 90% andado;
+ * - REGIÕES: névoa pixelada que abre onde você andou, bairros com ◇ e a % liberada.
  */
 @Composable
 fun ExploreScreen(
@@ -91,13 +93,25 @@ fun ExploreScreen(
     cells: Set<Long>,
     settings: Settings,
     here: LatLng?,
+    streets: StreetsSummary = StreetsSummary.EMPTY,
+    streetStatus: String? = null,
+    onDownloadStreets: () -> Unit = {},
 ) {
     var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = summary.districts.firstOrNull { it.district.id == selectedId }
+    var streetsMode by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Segment("RUAS · EM BREVE", on = false, enabled = false, modifier = Modifier.weight(1f)) {}
-            Segment("REGIÕES", on = true, modifier = Modifier.weight(1f)) {}
+            Segment("RUAS", on = streetsMode, modifier = Modifier.weight(1f)) { streetsMode = true }
+            Segment("REGIÕES", on = !streetsMode, modifier = Modifier.weight(1f)) { streetsMode = false }
+        }
+        if (streetsMode) {
+            StreetsPanel(
+                streets = streets, regions = summary, status = streetStatus, autoZoom = settings.autoZoom, here = here,
+                animateCamera = Effect.CAMERA in settings.effects, onDownload = onDownloadStreets,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            return@Column
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ExploreMap(

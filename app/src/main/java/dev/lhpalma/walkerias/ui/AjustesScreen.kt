@@ -77,6 +77,8 @@ fun AjustesScreen(
     onDownloadRegions: () -> Unit = {},
     regionStatus: String? = null,
     regionSummary: String = "",
+    onDownloadStreets: () -> Unit = {},
+    streetStatus: String? = null,
     onEffectsMode: (dev.lhpalma.walkerias.data.EffectsMode) -> Unit = {},
     onEffect: (dev.lhpalma.walkerias.data.Effect, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -160,13 +162,16 @@ fun AjustesScreen(
         Spacer(Modifier.height(20.dp))
         SectionLabel("EXPLORAR", Modifier.padding(bottom = 4.dp))
         SwitchRow("Veículos contam na descoberta", "carro, ônibus e metrô também abrem a névoa", settings.vehiclesDiscover, onVehiclesDiscover)
-        SwitchRow("Baixar bairros só no Wi-Fi", "cidades novas vêm do OpenStreetMap", settings.regionsWifiOnly, onRegionsWifiOnly)
+        SwitchRow("Baixar bairros e ruas só no Wi-Fi", "cidades e ruas novas vêm do OpenStreetMap", settings.regionsWifiOnly, onRegionsWifiOnly)
         Text(
             if (regionSummary.isBlank()) "Nenhuma cidade carregada." else "Bairros: $regionSummary",
             style = Walkerias.small, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
         )
         BlockButton("BAIXAR BAIRROS DE ONDE ESTOU", onClick = onDownloadRegions, primary = false, modifier = Modifier.fillMaxWidth())
         if (regionStatus != null) Text(regionStatus, style = Walkerias.small, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(8.dp))
+        BlockButton("BAIXAR RUAS DOS BAIRROS ANDADOS", onClick = onDownloadStreets, primary = false, modifier = Modifier.fillMaxWidth())
+        if (streetStatus != null) Text(streetStatus, style = Walkerias.small, modifier = Modifier.padding(top = 6.dp))
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("MEIO DE TRANSPORTE", Modifier.padding(bottom = 8.dp))

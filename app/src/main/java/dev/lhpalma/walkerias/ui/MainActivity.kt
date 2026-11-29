@@ -56,6 +56,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val exploreCells by vm.exploreCells.collectAsStateWithLifecycle()
     val lastPoint by vm.lastPoint.collectAsStateWithLifecycle()
     val regionStatus by vm.regionStatus.collectAsStateWithLifecycle()
+    val streetsSummary by vm.streetsSummary.collectAsStateWithLifecycle()
+    val streetStatus by vm.streetStatus.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -93,6 +95,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                 )
                 Tab.EXPLORAR -> ExploreScreen(
                     summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
+                    streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { vm.downloadStreets() },
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,
@@ -130,6 +133,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onEffect = vm::setEffect,
                     onDownloadRegions = { vm.downloadRegionsHere() },
                     regionStatus = regionStatus,
+                    onDownloadStreets = { vm.downloadStreets() },
+                    streetStatus = streetStatus,
                     regionSummary = androidx.compose.runtime.remember(regionStatus, exploreSummary) { dev.lhpalma.walkerias.data.regions.RegionRepository.summary() },
                 )
             }

@@ -168,12 +168,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val regionStatus: StateFlow<String?> = RegionRepository.status
 
+    /** Ruas dos bairros baixados, com o quanto de cada uma foi andado. */
+    val streetsSummary: StateFlow<dev.lhpalma.walkerias.domain.streets.StreetsSummary> = combine(
+        dev.lhpalma.walkerias.data.streets.StreetRepository.sets, exploreDao.observeStreetProgress(),
+    ) { sets, rows ->
+        dev.lhpalma.walkerias.domain.streets.StreetsSummary.of(
+            sets, rows.associate { (it.district to it.street) to java.util.BitSet.valueOf(it.bits) },
+        )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), dev.lhpalma.walkerias.domain.streets.StreetsSummary.EMPTY)
+
+    val streetStatus: StateFlow<String?> = dev.lhpalma.walkerias.data.streets.StreetRepository.status
+
+    /** Mapa de ruas / Ajustes: baixa já as ruas dos bairros onde você andou. */
+    fun downloadStreets() = viewModelScope.launch {
+        dev.lhpalma.walkerias.data.streets.StreetRepository.requestIfMissing(ctx, settings.value.regionsWifiOnly, force = true)
+    }
+
     /** Último ponto gravado, para centralizar o Explorar e baixar a cidade de onde você está. */
     val lastPoint = MutableStateFlow<org.maplibre.android.geometry.LatLng?>(null)
 
     init {
         viewModelScope.launch {
-            RegionRepository.load(ctx)
+            dev.lhpalma.walkerias.data.streets.StreetRepository.load(ctx, RegionRepository.load(ctx))
             dao.latest()?.let { lastPoint.value = org.maplibre.android.geometry.LatLng(it.lat, it.lon) }
         }
     }
@@ -272,6 +289,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         timeline.deleteAllHints()
         exploreDao.clearCells()
         exploreDao.clearVisits()
+        exploreDao.clearAllStreets()
         WidgetUpdater.refreshNow(ctx)
     }
 
