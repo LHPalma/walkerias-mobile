@@ -1,5 +1,7 @@
 package dev.lhpalma.walkerias.domain.explore
 
+import dev.lhpalma.walkerias.domain.regions.GeoPoint
+
 import dev.lhpalma.walkerias.data.ActivitySegment
 import dev.lhpalma.walkerias.data.TrackPoint
 import dev.lhpalma.walkerias.domain.Modes
@@ -94,6 +96,8 @@ data class DayExploration(
     val stopStarts: List<Long>,
     /** Todos os pontos do dia, de qualquer jeito (para o "de passagem"). */
     val presence: List<TrackPoint>,
+    /** O caminho que conta (a pé, ou de veículo com a chave ligada), com pontos a cada ≤15 m. Para as ruas. */
+    val walk: List<GeoPoint> = emptyList(),
 )
 
 object ExploreEngine {
@@ -110,6 +114,7 @@ object ExploreEngine {
         val counted = segments.filter { vehiclesCount || it.mode in FOOT_MODES }
         fun counts(t: Long) = counted.any { t in it.startMillis..it.endMillis }
         val cells = HashMap<Long, Long>()
+        val walk = ArrayList<GeoPoint>()
         fun add(lat: Double, lon: Double, t: Long) {
             val tmp = HashSet<Long>()
             ExploreGrid.around(lat, lon, REVEAL_RADIUS_M, tmp)
@@ -119,6 +124,7 @@ object ExploreEngine {
             val p = clean[i]
             if (!counts(p.timestamp)) continue
             add(p.lat, p.lon, p.timestamp)
+            walk += GeoPoint(p.lat, p.lon)
             val q = clean.getOrNull(i + 1) ?: continue
             if (!counts(q.timestamp) || q.timestamp - p.timestamp > MAX_GAP_MS) continue
             val d = StatsCalculator.haversine(p.lat, p.lon, q.lat, q.lon)
@@ -127,11 +133,12 @@ object ExploreEngine {
             for (k in 1..n) {
                 val f = k.toDouble() / (n + 1)
                 add(p.lat + (q.lat - p.lat) * f, p.lon + (q.lon - p.lon) * f, p.timestamp)
+                walk += GeoPoint(p.lat + (q.lat - p.lat) * f, p.lon + (q.lon - p.lon) * f)
             }
         }
         val stops = StatsCalculator.compute(clean).stops
         stops.forEach { add(it.lat, it.lon, it.startMillis) }
-        return DayExploration(cells, stops.map { it.lat to it.lon }, stops.map { it.startMillis }, clean)
+        return DayExploration(cells, stops.map { it.lat to it.lon }, stops.map { it.startMillis }, clean, walk)
     }
 }
 

@@ -188,3 +188,21 @@ class MigrationV4Test {
         db.close()
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+class MigrationV5Test {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), TrackDatabase::class.java)
+
+    @Test
+    fun v4ParaV5CriaATabelaDeRuas() {
+        helper.createDatabase("mig5", 4).apply {
+            execSQL("INSERT INTO explored_cells (id, district, kind, firstMillis) VALUES (1, 2, 0, 3)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig5", 5, true)
+        db.query("SELECT COUNT(*) FROM explored_cells").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM street_progress").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.close()
+    }
+}

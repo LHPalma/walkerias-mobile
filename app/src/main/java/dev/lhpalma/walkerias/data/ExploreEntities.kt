@@ -30,6 +30,22 @@ data class DistrictVisit(
 
 data class DistrictCount(val district: Long, val cells: Int, val path: Int)
 
+/**
+ * Quanto de uma rua já foi andado: [bits] marca as amostras (ver StreetSampler) pelo índice.
+ * [street] é a posição da rua no arquivo de ruas do bairro.
+ */
+@Entity(tableName = "street_progress", primaryKeys = ["district", "street"])
+data class StreetProgress(
+    val district: Long,
+    val street: Int,
+    val bits: ByteArray,
+    val walked: Int,
+) {
+    override fun equals(other: Any?) = other is StreetProgress && other.district == district && other.street == street &&
+        other.walked == walked && other.bits.contentEquals(bits)
+    override fun hashCode() = (district * 31 + street).hashCode() * 31 + bits.contentHashCode()
+}
+
 @Dao
 interface ExploreDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -64,4 +80,19 @@ interface ExploreDao {
 
     @Query("DELETE FROM district_visits")
     suspend fun clearVisits()
+
+    @Query("SELECT * FROM street_progress WHERE district = :district")
+    suspend fun streetProgress(district: Long): List<StreetProgress>
+
+    @Query("SELECT * FROM street_progress")
+    fun observeStreetProgress(): Flow<List<StreetProgress>>
+
+    @Upsert
+    suspend fun upsertStreets(items: List<StreetProgress>)
+
+    @Query("DELETE FROM street_progress WHERE district = :district")
+    suspend fun clearStreets(district: Long)
+
+    @Query("DELETE FROM street_progress")
+    suspend fun clearAllStreets()
 }
