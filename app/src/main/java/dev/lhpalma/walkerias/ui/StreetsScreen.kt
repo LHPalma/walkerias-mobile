@@ -86,6 +86,8 @@ internal fun StreetsPanel(
     here: LatLng?,
     animateCamera: Boolean,
     onDownload: () -> Unit,
+    threeD: Boolean = false,
+    onToggle3d: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var pick by remember { mutableStateOf<StreetPick?>(null) }
@@ -95,7 +97,7 @@ internal fun StreetsPanel(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             StreetsMap(
                 streets = streets, regions = regions, autoZoom = autoZoom, here = here, animateCamera = animateCamera,
-                selected = pickedStreet, onPick = { pick = it }, modifier = Modifier.fillMaxSize(),
+                threeD = threeD, onToggle3d = onToggle3d, selected = pickedStreet, onPick = { pick = it }, modifier = Modifier.fillMaxSize(),
             )
             StreetsHud(streets, regions, status, Modifier.align(Alignment.TopStart).padding(10.dp))
             val cardMod = Modifier.align(Alignment.BottomCenter).padding(10.dp)
@@ -266,6 +268,8 @@ private fun StreetsMap(
     autoZoom: Int,
     here: LatLng?,
     animateCamera: Boolean,
+    threeD: Boolean,
+    onToggle3d: () -> Unit,
     selected: StreetProgressView?,
     onPick: (StreetPick?) -> Unit,
     modifier: Modifier,
@@ -319,11 +323,12 @@ private fun StreetsMap(
                     m.uiSettings.isLogoEnabled = false
                     m.uiSettings.isCompassEnabled = false
                     m.uiSettings.isRotateGesturesEnabled = false
-                    m.uiSettings.isTiltGesturesEnabled = false
+                    m.uiSettings.isTiltGesturesEnabled = threeD
+                    m.setMaxPitchPreference(STREETS_MAX_TILT)
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
                     m.setMinZoomPreference(11.0)
                     m.setMaxZoomPreference(18.0)
-                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(15.0).build()
+                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(15.0).tilt(if (threeD) STREETS_TILT else 0.0).build()
                     m.addOnMapClickListener { p ->
                         // rua a até ~20 m de tela-metros no zoom atual, senão o bairro
                         val tolM = maxOf(15.0, m.projection.getMetersPerPixelAtLatitude(p.latitude) * 24)
@@ -339,18 +344,40 @@ private fun StreetsMap(
             }
         }, modifier = Modifier.fillMaxSize())
 
-        if (here != null) {
-            RecenterButton(active = false, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                map?.go(CameraUpdateFactory.newLatLngZoom(here, 16.0), animateCamera)
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
+        ) {
+            Box(
+                Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
+                    .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (threeD) "2D" else "3D", style = Walkerias.pixel.copy(fontSize = 12.sp)) }
+            if (here != null) {
+                RecenterButton(active = false) {
+                    map?.go(CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder().target(here).zoom(16.0).tilt(if (threeD) STREETS_TILT else 0.0).build()
+                    ), animateCamera)
+                }
             }
         }
     }
 
-    LaunchedEffect(map, autoZoom) {
+    // Liga/desliga o 3D: inclina a câmera; o estilo (prédios) troca no efeito de baixo.
+    LaunchedEffect(map, threeD) {
+        val m = map ?: return@LaunchedEffect
+        m.uiSettings.isTiltGesturesEnabled = threeD
+        val cam = m.cameraPosition
+        val want = if (threeD) STREETS_TILT else 0.0
+        if (cam.tilt != want) m.go(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cam).tilt(want).build()), animateCamera)
+    }
+
+    LaunchedEffect(map, autoZoom, threeD) {
         val m = map ?: return@LaunchedEffect
         style = null
-        // sem nomes do mapa base: o nome aparece quando você descobre a rua
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
+        // sem nomes do mapa base: o nome aparece quando você descobre a rua. No 3D, os prédios
+        // ficam embaixo do véu escuro e as ruas por cima deles, para nenhuma rua sumir atrás de um prédio.
+        m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
             StreetsLayers.install(s)
             style = s
             m.triggerRepaint()
@@ -379,6 +406,8 @@ private fun StreetsMap(
 }
 
 private const val ExploreLayersYellow = "#F2C94C"
+private const val STREETS_TILT = 55.0
+private const val STREETS_MAX_TILT = 60.0
 
 /** A rua com uma amostra mais perto do toque, até [tolM]. */
 private fun nearestStreet(views: List<StreetProgressView>, lat: Double, lon: Double, tolM: Double): StreetProgressView? {

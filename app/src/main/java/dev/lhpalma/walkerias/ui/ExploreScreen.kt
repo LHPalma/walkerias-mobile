@@ -121,6 +121,7 @@ fun ExploreScreen(
             StreetsPanel(
                 streets = streets, regions = summary, status = streetStatus, autoZoom = settings.autoZoom, here = here,
                 animateCamera = Effect.CAMERA in settings.effects, onDownload = onDownloadStreets,
+                threeD = settings.explore3d, onToggle3d = onToggle3d,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             return@Column
