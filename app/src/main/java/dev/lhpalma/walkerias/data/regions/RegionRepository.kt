@@ -9,17 +9,12 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import dev.lhpalma.walkerias.BuildConfig
-import dev.lhpalma.walkerias.app
-import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.domain.regions.DistrictIndex
 import dev.lhpalma.walkerias.domain.regions.DistrictSet
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,7 +104,7 @@ class RegionDownloadWorker(context: Context, params: WorkerParameters) : Corouti
             } else {
                 RegionRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados.")
                 // quadrados gravados antes ficaram sem bairro: refaz a conta
-                ExploreRepository.rebuild(applicationContext.app.database, applicationContext, RegionRepository.index.value)
+                DayProcessor.rebuild(applicationContext, RegionRepository.index.value)
             }
             Result.success()
         } catch (e: Exception) {

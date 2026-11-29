@@ -10,8 +10,8 @@ import dev.lhpalma.walkerias.domain.Motion
 import dev.lhpalma.walkerias.domain.MotionHint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Roda o [ModeDetector] nos dias gravados pelo app (e na simulação) e grava os trechos.
@@ -27,7 +27,7 @@ object ModeRepository {
     /** Detecta e, em seguida, atualiza a exploração do dia (névoa e bairros). */
     suspend fun detectDay(context: Context, day: Long) {
         detectDay(context.app.database, day)
-        ExploreRepository.processDay(context, day)
+        DayProcessor.process(context, day)
     }
 
     suspend fun detectDay(db: TrackDatabase, day: Long) = withContext(Dispatchers.Default) { lock.withLock {

@@ -4,7 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.SettingsRepository
 import dev.lhpalma.walkerias.data.TrackDatabase
@@ -33,7 +33,7 @@ class WalkeriasApp : Application() {
         appScope.launch {
             ModeRepository.backfill(this@WalkeriasApp)
             // Exploração: refaz se as regras ou a chave de veículos mudaram.
-            ExploreRepository.ensureFresh(this@WalkeriasApp)
+            DayProcessor.ensureFresh(this@WalkeriasApp)
         }
     }
 

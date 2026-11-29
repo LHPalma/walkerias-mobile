@@ -6,16 +6,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ActivitySegment
+import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.Effect
 import dev.lhpalma.walkerias.data.EffectsMode
-import dev.lhpalma.walkerias.data.ExploreRepository
 import dev.lhpalma.walkerias.data.GoogleTimelineImporter
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.PlaceNamer
 import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.Settings
-import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.StatsCalculator
 import dev.lhpalma.walkerias.domain.YearSummary
@@ -146,12 +145,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopDemo() = DemoWalker.stop()
     fun clearDemo() = viewModelScope.launch {
         DemoWalker.clear(ctx)
-        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+        DayProcessor.rebuild(ctx)
     }
 
     fun setVehiclesDiscover(v: Boolean) = viewModelScope.launch {
         repo.setVehiclesDiscover(v)
-        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+        DayProcessor.rebuild(ctx)
     }
 
     fun setRegionsWifiOnly(v: Boolean) = viewModelScope.launch { repo.setRegionsWifiOnly(v) }
@@ -194,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun generateYesterday() = viewModelScope.launch {
         val yesterday = LocalDate.now().minusDays(1)
         DemoWalker.generateDay(ctx, yesterday)
-        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+        DayProcessor.rebuild(ctx)
         selectedDay.value = yesterday
         historyYear.value = yesterday.year
     }
@@ -203,7 +202,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun generateCommute() = viewModelScope.launch {
         val yesterday = LocalDate.now().minusDays(1)
         DemoWalker.generateCommuteDay(ctx, yesterday)
-        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+        DayProcessor.rebuild(ctx)
         selectedDay.value = yesterday
         historyYear.value = yesterday.year
     }

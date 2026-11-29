@@ -106,7 +106,7 @@ class DayPipelineTest {
     @Test
     fun umDiaInteiroPassaPorTodasAsEtapas() = runTest {
         val day = day()
-        ExploreRepository.processDay(db, index, day, vehicles = false)
+        DayProcessor.process(db, index, day, vehicles = false)
         val s = snapshot()
         assertEquals(EXPECTED, s)
     }
@@ -114,21 +114,46 @@ class DayPipelineTest {
     @Test
     fun refazerDoZeroDaOMesmoResultado() = runTest {
         val day = day()
-        ExploreRepository.processDay(db, index, day, vehicles = false)
+        DayProcessor.process(db, index, day, vehicles = false)
         val once = snapshot()
-        ExploreRepository.rebuild(db, index, vehicles = false)
+        DayProcessor.rebuild(db, index, vehicles = false)
         assertEquals(once, snapshot())
         // processar o mesmo dia de novo não muda nada
-        ExploreRepository.processDay(db, index, day, vehicles = false)
+        DayProcessor.process(db, index, day, vehicles = false)
         assertEquals(once, snapshot())
     }
 
     @Test
     fun veiculosLigadosNaoMudamODiaComMetroNoTunel() = runTest {
         val day = day()
-        ExploreRepository.processDay(db, index, day, vehicles = true)
+        DayProcessor.process(db, index, day, vehicles = true)
         // o metrô não tem GPS no túnel: com veículos ligados, os quadrados são os mesmos
         assertEquals(EXPECTED, snapshot())
+    }
+
+    @Test
+    fun asEtapasRodamNaOrdemNevoaRuasLinhas() = runTest {
+        val day = day()
+        val seen = mutableListOf<String>()
+        DayProcessor.process(db, index, day, vehicles = false) { seen += it.name }
+        assertEquals(listOf("névoa", "ruas", "linhas"), seen)
+    }
+
+    @Test
+    fun diaSemPontosNaoPassaPorNenhumaEtapa() = runTest {
+        val seen = mutableListOf<String>()
+        DayProcessor.process(db, index, 20_000L, vehicles = false) { seen += it.name }
+        assertEquals(emptyList<String>(), seen)
+    }
+
+    @Test
+    fun refazerApagaTodasAsEtapas() = runTest {
+        val day = day()
+        DayProcessor.process(db, index, day, vehicles = false)
+        // sem pontos, o rebuild só apaga
+        db.trackDao().deleteBySource(PointSource.APP)
+        DayProcessor.rebuild(db, index, vehicles = false)
+        assertEquals("cells[] visit[false,false] streets[] rail[] hops[]", snapshot())
     }
 
     private companion object {

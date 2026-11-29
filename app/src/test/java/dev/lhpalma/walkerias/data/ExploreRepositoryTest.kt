@@ -49,7 +49,7 @@ class ExploreRepositoryTest {
     fun caminhadaLiberaEVisita() = runTest {
         val t = Track().apply { at(); north(500.0, steps = 50, stepSeconds = 8) }
         save(t, Modes.WALKING)
-        assertNull(ExploreRepository.processDay(db, index, t.day, vehicles = false))
+        assertNull(DayProcessor.process(db, index, t.day, vehicles = false))
         val counts = db.exploreDao().districtCounts().single()
         assertEquals(10L, counts.district)
         assertTrue(counts.path >= 13)
@@ -62,7 +62,7 @@ class ExploreRepositoryTest {
     fun onibusSoPassa() = runTest {
         val t = Track().apply { at(); north(500.0, steps = 50, stepSeconds = 8) }
         save(t, Modes.BUS)
-        ExploreRepository.processDay(db, index, t.day, vehicles = false)
+        DayProcessor.process(db, index, t.day, vehicles = false)
         assertTrue(db.exploreDao().cellIds().isEmpty())
         val v = db.exploreDao().visit(10)
         assertNull(v?.visitedMillis)
@@ -73,7 +73,7 @@ class ExploreRepositoryTest {
     fun foraDosBairrosPedeACidade() = runTest {
         val t = Track().apply { north(3000.0, steps = 1, stepSeconds = 8); north(200.0, steps = 20, stepSeconds = 8) }
         save(t, Modes.WALKING)
-        assertNotNull(ExploreRepository.processDay(db, index, t.day, vehicles = false))
+        assertNotNull(DayProcessor.process(db, index, t.day, vehicles = false))
         assertEquals(listOf(0L), db.exploreDao().districtCounts().map { it.district }.distinct())
     }
 
@@ -88,7 +88,7 @@ class ExploreRepositoryTest {
         try {
             val t = Track().apply { at(); north(500.0, steps = 50, stepSeconds = 8) }
             save(t, Modes.WALKING)
-            ExploreRepository.processDay(db, index, t.day, vehicles = false)
+            DayProcessor.process(db, index, t.day, vehicles = false)
             val row = db.exploreDao().streetProgress(10).single()
             assertTrue(StreetRules.discovered(row.walked, set.streets[0].samples))
             // refazer o bairro dá o mesmo
@@ -103,9 +103,9 @@ class ExploreRepositoryTest {
     fun refazerDaOMesmoResultado() = runTest {
         val t = Track().apply { at(); north(500.0, steps = 50, stepSeconds = 8) }
         save(t, Modes.WALKING)
-        ExploreRepository.processDay(db, index, t.day, vehicles = false)
+        DayProcessor.process(db, index, t.day, vehicles = false)
         val before = db.exploreDao().cellIds().sorted()
-        ExploreRepository.rebuild(db, index, vehicles = false)
+        DayProcessor.rebuild(db, index, vehicles = false)
         assertEquals(before, db.exploreDao().cellIds().sorted())
     }
 }
