@@ -23,6 +23,8 @@ object Walkerias {
     val TextSoft = Color(0xFFC4C9CD)
     val Muted = Color(0xFF8E959B)
     val Accent = Color(0xFF6CC4D4)
+    /** Destaque do Explorar: ◇ dos bairros, hotspots, avisos. */
+    val Yellow = Color(0xFFF2C94C)
 
     val Mono = FontFamily(
         Font(R.font.plex_mono_regular, FontWeight.Normal),

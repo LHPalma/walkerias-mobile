@@ -24,8 +24,8 @@ import org.maplibre.geojson.Point
 /** Desenha a rota do dia por cima do estilo: linha branca, paradas e posição atual. */
 object RouteOverlay {
     const val WHITE = "#F2F2F2"
-    const val DARK = "#0B0C0D"
-    const val ACCENT = "#6CC4D4"
+    const val DARK = MapColors.BG
+    const val ACCENT = MapColors.ACCENT
 
     private const val SRC_ROUTE = "route"
     private const val SRC_STOPS = "stops"

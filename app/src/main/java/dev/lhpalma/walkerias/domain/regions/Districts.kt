@@ -78,6 +78,20 @@ object Geo {
     const val M_PER_DEG_LAT = 110_574.0
     val M_PER_DEG_LON = 111_320.0 * cos(Math.toRadians(LAT0))
 
+    /** Distância em metros, na projeção local (boa para distâncias de cidade). */
+    fun distM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
+        kotlin.math.hypot((lat2 - lat1) * M_PER_DEG_LAT, (lon2 - lon1) * M_PER_DEG_LON)
+
+    /** Distância em metros do ponto (lat, lon) ao segmento a–b. */
+    fun segDistM(lat: Double, lon: Double, la: Double, lo: Double, lb: Double, ob: Double): Double {
+        val px = lon * M_PER_DEG_LON; val py = lat * M_PER_DEG_LAT
+        val ax = lo * M_PER_DEG_LON; val ay = la * M_PER_DEG_LAT
+        val bx = ob * M_PER_DEG_LON; val by = lb * M_PER_DEG_LAT
+        val dx = bx - ax; val dy = by - ay; val l2 = dx * dx + dy * dy
+        val t = if (l2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / l2).coerceIn(0.0, 1.0)
+        return kotlin.math.hypot(px - ax - t * dx, py - ay - t * dy)
+    }
+
     fun inRing(rl: DoubleArray, ro: DoubleArray, lat: Double, lon: Double): Boolean {
         var inside = false
         var j = rl.size - 1

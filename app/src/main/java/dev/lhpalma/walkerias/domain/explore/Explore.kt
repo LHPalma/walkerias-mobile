@@ -10,7 +10,6 @@ import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.domain.regions.GeoPoint
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.sqrt
 
 /**
  * Grade de exploração: quadrados de ~40 m em latitude/longitude. O id junta linha e coluna
@@ -175,10 +174,6 @@ object VisitRules {
         else -> DistrictState.NOT_VISITED
     }
 
-    fun distM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val dy = (lat2 - lat1) * Geo.M_PER_DEG_LAT; val dx = (lon2 - lon1) * Geo.M_PER_DEG_LON
-        return sqrt(dx * dx + dy * dy)
-    }
 }
 
 /** Um bairro com o progresso calculado, para a tela. */

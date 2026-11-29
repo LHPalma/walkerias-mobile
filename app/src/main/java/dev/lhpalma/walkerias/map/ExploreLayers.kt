@@ -60,7 +60,7 @@ import org.maplibre.geojson.Point
  * colada no chão sem suavizar), pontos andando dentro dela, limites e nomes dos bairros.
  */
 object ExploreLayers {
-    const val YELLOW = "#F2C94C"
+    const val YELLOW = MapColors.YELLOW
     private const val SRC_FOG = "explore-fog"
     private const val SRC_CLOUD_A = "explore-cloud-a"
     private const val SRC_CLOUD_B = "explore-cloud-b"
@@ -96,8 +96,8 @@ object ExploreLayers {
         }
         listOf(SRC_LINES, SRC_SEL, SRC_DOTS, SRC_LABELS, SRC_HOTSPOTS).forEach { style.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList()))) }
         style.addLayer(LineLayer("explore-lines", SRC_LINES).withProperties(
-            lineColor("#EDEDED"), lineOpacity(0.35f), lineWidth(1f), lineDasharray(arrayOf(2f, 2f))))
-        style.addLayer(LineLayer("explore-selected", SRC_SEL).withProperties(lineColor("#EDEDED"), lineWidth(2f)))
+            lineColor(MapColors.TEXT), lineOpacity(0.35f), lineWidth(1f), lineDasharray(arrayOf(2f, 2f))))
+        style.addLayer(LineLayer("explore-selected", SRC_SEL).withProperties(lineColor(MapColors.TEXT), lineWidth(2f)))
         style.addImage("explore-dot", square(3, Color.WHITE))
         style.addLayer(SymbolLayer("explore-dots", SRC_DOTS).withProperties(
             iconImage("explore-dot"), iconAllowOverlap(true), iconIgnorePlacement(true), iconOpacity(get("o"))))
@@ -107,16 +107,16 @@ object ExploreLayers {
             iconImage(get("icon")), iconSize(get("z")), iconAllowOverlap(true), iconIgnorePlacement(true),
             textField(get("t")), textFont(arrayOf(MapStyle.STREET_FONT)), textSize(9f),
             textAnchor(Property.TEXT_ANCHOR_TOP), textOffset(arrayOf(0f, 1.2f)), textOptional(true),
-            textColor("#EDEDED"), textHaloColor("#0B0C0D"), textHaloWidth(1.4f),
+            textColor(MapColors.TEXT), textHaloColor(MapColors.BG), textHaloWidth(1.4f),
             textOpacity(interpolate(linear(), zoom(), stop(14.5, 0f), stop(15.5, 1f)))))
-        style.addImage("explore-sq", square((8 * density).toInt(), Color.parseColor("#EDEDED")))
+        style.addImage("explore-sq", square((8 * density).toInt(), Color.parseColor(MapColors.TEXT)))
         style.addImage("explore-dia-empty", diamond((14 * density).toInt(), half = false))
         style.addImage("explore-dia-half", diamond((14 * density).toInt(), half = true))
         style.addLayer(SymbolLayer("explore-labels", SRC_LABELS).withProperties(
             iconImage(get("icon")), iconAllowOverlap(true),
             textField(get("t")), textFont(arrayOf(MapStyle.STREET_FONT)), textSize(10f),
             textAnchor(Property.TEXT_ANCHOR_LEFT), textJustify(Property.TEXT_JUSTIFY_LEFT), textOffset(arrayOf(1.1f, 0f)),
-            textColor(get("c")), textHaloColor("#0B0C0D"), textHaloWidth(1.6f),
+            textColor(get("c")), textHaloColor(MapColors.BG), textHaloWidth(1.6f),
             symbolSortKey(get("k"))))
     }
 
@@ -129,11 +129,11 @@ object ExploreLayers {
         val c = Canvas(b)
         val y = Color.parseColor(YELLOW)
         val stroke = maxOf(2f, px / 9f)
-        val box = Paint().apply { color = if (done) y else Color.parseColor("#0B0C0D"); style = Paint.Style.FILL }
+        val box = Paint().apply { color = if (done) y else Color.parseColor(MapColors.BG); style = Paint.Style.FILL }
         c.drawRect(0f, 0f, px.toFloat(), px.toFloat(), box)
         if (!done) c.drawRect(stroke / 2, stroke / 2, px - stroke / 2, px - stroke / 2, Paint().apply { color = y; style = Paint.Style.STROKE; strokeWidth = stroke })
         val check = Path().apply { moveTo(px * 0.25f, px * 0.52f); lineTo(px * 0.43f, px * 0.70f); lineTo(px * 0.76f, px * 0.32f) }
-        c.drawPath(check, Paint().apply { color = if (done) Color.parseColor("#0B0C0D") else y; style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.SQUARE })
+        c.drawPath(check, Paint().apply { color = if (done) Color.parseColor(MapColors.BG) else y; style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.SQUARE })
         return b
     }
 

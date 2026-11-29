@@ -46,12 +46,12 @@ fun TopBar(label: String, on: Boolean, alert: Boolean) {
         Text("WALKERIAS", style = Walkerias.pixel.copy(fontSize = 22.sp))
         Spacer(Modifier.weight(1f))
         Row(
-            modifier = Modifier.border(1.dp, if (alert) Color(0xFFF2C94C) else Color(0xFF3A3F44)).padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.border(1.dp, if (alert) Walkerias.Yellow else Color(0xFF3A3F44)).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).background(when { alert -> Color(0xFFF2C94C); on -> Walkerias.Text; else -> Walkerias.Muted }))
+            Box(Modifier.size(7.dp).background(when { alert -> Walkerias.Yellow; on -> Walkerias.Text; else -> Walkerias.Muted }))
             Spacer(Modifier.size(6.dp))
-            Text(label, style = Walkerias.small.copy(color = if (alert) Color(0xFFF2C94C) else Walkerias.TextSoft))
+            Text(label, style = Walkerias.small.copy(color = if (alert) Walkerias.Yellow else Walkerias.TextSoft))
         }
     }
 }

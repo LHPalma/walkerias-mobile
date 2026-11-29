@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -321,7 +322,7 @@ private fun LinesMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
     val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(0xFF0B0C0D.toInt()))
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(Walkerias.Bg.toArgb()))
             .apply { onCreate(Bundle()) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }

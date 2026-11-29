@@ -60,10 +60,10 @@ object LinesLayers {
 
     fun install(style: Style, density: Float) {
         if (style.getSource(SRC_HOPS) != null) return
-        style.addLayer(BackgroundLayer("rail-veil").withProperties(backgroundColor("#0B0C0D"), backgroundOpacity(0.72f)))
+        style.addLayer(BackgroundLayer("rail-veil").withProperties(backgroundColor(MapColors.BG), backgroundOpacity(0.72f)))
         listOf(SRC_HOPS, SRC_SEL, SRC_STATIONS).forEach { style.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList()))) }
         style.addLayer(LineLayer("rail-selected", SRC_SEL).withProperties(
-            lineColor("#EDEDED"), lineOpacity(0.35f), lineWidth(11f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+            lineColor(MapColors.TEXT), lineOpacity(0.35f), lineWidth(11f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
         style.addLayer(LineLayer("rail-hops-todo", SRC_HOPS).withFilter(eq(get("d"), literal(0))).withProperties(
             lineColor(get("c")), lineOpacity(0.5f), lineWidth(2f), lineDasharray(arrayOf(2f, 1.5f))))
         style.addLayer(LineLayer("rail-hops-done", SRC_HOPS).withFilter(eq(get("d"), literal(1))).withProperties(
@@ -76,7 +76,7 @@ object LinesLayers {
             iconImage(get("icon")), iconSize(get("z")), iconAllowOverlap(true), iconIgnorePlacement(true),
             textField(get("t")), textFont(arrayOf(MapStyle.STREET_FONT)), textSize(9f), textOptional(true),
             textAnchor(Property.TEXT_ANCHOR_LEFT), textOffset(arrayOf(1.1f, 0f)),
-            textColor("#EDEDED"), textHaloColor("#0B0C0D"), textHaloWidth(1.4f),
+            textColor(MapColors.TEXT), textHaloColor(MapColors.BG), textHaloWidth(1.4f),
             textOpacity(interpolate(linear(), zoom(), stop(12.5, 0f), stop(13.5, 1f)))))
     }
 
@@ -85,14 +85,14 @@ object LinesLayers {
         val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val s = maxOf(2f, px / 6f)
-        c.drawRect(0f, 0f, px.toFloat(), px.toFloat(), Paint().apply { color = Color.parseColor("#0B0C0D") })
-        val white = Paint().apply { color = Color.parseColor("#EDEDED") }
+        c.drawRect(0f, 0f, px.toFloat(), px.toFloat(), Paint().apply { color = Color.parseColor(MapColors.BG) })
+        val white = Paint().apply { color = Color.parseColor(MapColors.TEXT) }
         when (state) {
             StationState.VISITED -> c.drawRect(0f, 0f, px.toFloat(), px.toFloat(), white)
             StationState.PASSED -> c.drawRect(0f, px / 2f, px.toFloat(), px.toFloat(), white)
             StationState.UNKNOWN -> Unit
         }
-        c.drawRect(s / 2, s / 2, px - s / 2, px - s / 2, Paint().apply { color = Color.parseColor("#EDEDED"); style = Paint.Style.STROKE; strokeWidth = s })
+        c.drawRect(s / 2, s / 2, px - s / 2, px - s / 2, Paint().apply { color = Color.parseColor(MapColors.TEXT); style = Paint.Style.STROKE; strokeWidth = s })
         return b
     }
 

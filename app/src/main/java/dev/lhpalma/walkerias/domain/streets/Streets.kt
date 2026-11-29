@@ -5,7 +5,6 @@ import dev.lhpalma.walkerias.domain.regions.Geo
 import java.util.BitSet
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -99,7 +98,7 @@ object StreetSampler {
                 val list = kept[FineGrid.id(r0 + dr, c0 + dc)] ?: continue
                 for (i in list) {
                     if (owner[i] == way) continue
-                    if (distM(lat, lon, outLat[i], outLon[i]) < StreetRules.DUAL_CARRIAGEWAY_M) return true
+                    if (Geo.distM(lat, lon, outLat[i], outLon[i]) < StreetRules.DUAL_CARRIAGEWAY_M) return true
                 }
             }
             return false
@@ -108,7 +107,7 @@ object StreetSampler {
             var carry = 0.0 // metros desde a última amostra
             for (i in 0 until way.size - 1) {
                 val la = way.lat[i]; val lo = way.lon[i]; val lb = way.lat[i + 1]; val ob = way.lon[i + 1]
-                val seg = distM(la, lo, lb, ob)
+                val seg = Geo.distM(la, lo, lb, ob)
                 var t = if (i == 0) 0.0 else StreetRules.STEP_M - carry
                 while (t <= seg) {
                     val f = if (seg == 0.0) 0.0 else t / seg
@@ -126,8 +125,6 @@ object StreetSampler {
         return DoubleArray(outLat.size) { outLat[it] } to DoubleArray(outLon.size) { outLon[it] }
     }
 
-    fun distM(lat1: Double, lon1: Double, lat2: Double, lon2: Double) =
-        hypot((lat2 - lat1) * Geo.M_PER_DEG_LAT, (lon2 - lon1) * Geo.M_PER_DEG_LON)
 }
 
 /** Marca, nas amostras das ruas, o que um caminho percorreu. */

@@ -9,7 +9,7 @@ import android.os.PowerManager
 import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.TrackPoint
-import dev.lhpalma.walkerias.domain.rail.Rail
+import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.location.TrackingService
 import java.io.File
@@ -37,7 +37,7 @@ object GpsGaps {
      */
     fun of(points: List<TrackPoint>, minGapMs: Long = 5 * 60_000L, minDistM: Double = 250.0): List<GpsGap> =
         points.sortedBy { it.timestamp }.zipWithNext().mapNotNull { (a, b) ->
-            val d = Rail.distM(a.lat, a.lon, b.lat, b.lon)
+            val d = Geo.distM(a.lat, a.lon, b.lat, b.lon)
             if (b.timestamp - a.timestamp >= minGapMs && d >= minDistM) GpsGap(a.timestamp, b.timestamp, d) else null
         }
 }

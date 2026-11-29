@@ -254,7 +254,7 @@ internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, follo
     Box(
         modifier = modifier.size(44.dp)
             .background(Walkerias.Bg)
-            .border(if (following) 2.dp else 1.dp, if (following) Color(0xFFF2C94C) else Walkerias.LineStrong)
+            .border(if (following) 2.dp else 1.dp, if (following) Walkerias.Yellow else Walkerias.LineStrong)
             .clickable(role = Role.Button, onClickLabel = if (following) "Voltar o norte para cima" else "Girar o mapa com o celular", onClick = onClick)
             .semantics { contentDescription = "Bússola: ${((360 - bearing) % 360).toInt()} graus" },
         contentAlignment = Alignment.Center,
@@ -263,7 +263,7 @@ internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, follo
             val px = size.width / 11f
             rotate(-bearing.toFloat()) {
                 fun cell(x: Int, y: Int, c: Color) = drawRect(c, Offset(x * px, y * px), Size(px, px))
-                val north = Color(0xFFF2C94C)
+                val north = Walkerias.Yellow
                 val south = Walkerias.Muted
                 // agulha em losango de 11 células: metade de cima norte, de baixo sul
                 for (y in 0..10) {

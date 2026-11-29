@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -82,7 +83,6 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-private val Yellow = Color(0xFFF2C94C)
 
 /**
  * Aba EXPLORAR, com dois mapas que não se misturam:
@@ -228,12 +228,12 @@ private fun HotspotCard(
 ) {
     val h = v.hotspot
     Column(
-        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, Yellow).padding(12.dp),
+        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, Walkerias.Yellow).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("HOTSPOT · ${h.kind.label}" + if (district.isNotBlank()) " · ${district.uppercase()}" else "", style = Walkerias.label.copy(color = Yellow))
+                Text("HOTSPOT · ${h.kind.label}" + if (district.isNotBlank()) " · ${district.uppercase()}" else "", style = Walkerias.label.copy(color = Walkerias.Yellow))
                 Text(h.name, style = Walkerias.body.copy(fontSize = 16.sp))
             }
             Box(
@@ -252,13 +252,13 @@ private fun HotspotCard(
         )
         Box(
             Modifier.fillMaxWidth().height(44.dp)
-                .background(if (state?.busy == true) Walkerias.Line else Yellow)
+                .background(if (state?.busy == true) Walkerias.Line else Walkerias.Yellow)
                 .clickable(enabled = state?.busy != true, role = Role.Button, onClick = onCheckIn),
             contentAlignment = Alignment.Center,
         ) {
             Text(if (state?.busy == true) "PROCURANDO SEU GPS…" else "CHECK-IN", style = Walkerias.pixel.copy(color = Walkerias.Bg))
         }
-        state?.message?.let { Text(it, style = Walkerias.small.copy(color = if (state.ok) Yellow else Walkerias.TextSoft)) }
+        state?.message?.let { Text(it, style = Walkerias.small.copy(color = if (state.ok) Walkerias.Yellow else Walkerias.TextSoft)) }
         Text("Chegue a ${HotspotRules.reachM(h).toInt()} m do lugar e toque em CHECK-IN. Um por dia em cada lugar.", style = Walkerias.small.copy(fontSize = 10.sp))
     }
 }
@@ -269,9 +269,9 @@ private fun distText(m: Double) = if (m < 1000) "${m.toInt()} m" else String.for
 private fun Plaque(done: Boolean, size: Int = 12) {
     Canvas(Modifier.size(size.dp)) {
         val w = this.size.width; val st = w / 8
-        if (done) drawRect(Yellow) else drawRect(Yellow, style = Stroke(width = st))
+        if (done) drawRect(Walkerias.Yellow) else drawRect(Walkerias.Yellow, style = Stroke(width = st))
         val p = Path().apply { moveTo(w * 0.25f, w * 0.52f); lineTo(w * 0.43f, w * 0.70f); lineTo(w * 0.76f, w * 0.32f) }
-        drawPath(p, if (done) Walkerias.Bg else Yellow, style = Stroke(width = st))
+        drawPath(p, if (done) Walkerias.Bg else Walkerias.Yellow, style = Stroke(width = st))
     }
 }
 
@@ -279,14 +279,14 @@ private fun Plaque(done: Boolean, size: Int = 12) {
 private fun DistrictCard(d: ExploreDistrict, onClose: () -> Unit, modifier: Modifier) {
     val vis = d.state == DistrictState.VISITED
     Column(
-        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, if (vis) Walkerias.Text else Yellow).padding(12.dp),
+        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, if (vis) Walkerias.Text else Walkerias.Yellow).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     when (d.state) { DistrictState.VISITED -> "VISITADO"; DistrictState.PASSED -> "DE PASSAGEM"; else -> "NÃO VISITADO" },
-                    style = Walkerias.label.copy(color = if (vis) Walkerias.Muted else Yellow),
+                    style = Walkerias.label.copy(color = if (vis) Walkerias.Muted else Walkerias.Yellow),
                 )
                 Text(d.district.name, style = Walkerias.body.copy(fontSize = 16.sp))
             }
@@ -359,8 +359,8 @@ private fun Diamond(half: Boolean) {
     Canvas(Modifier.size(12.dp)) {
         val w = size.width; val s = w / 8
         val p = Path().apply { moveTo(w / 2, s); lineTo(w - s, w / 2); lineTo(w / 2, w - s); lineTo(s, w / 2); close() }
-        if (half) drawPath(Path().apply { moveTo(w / 2, s); lineTo(s, w / 2); lineTo(w / 2, w - s); close() }, Yellow)
-        drawPath(p, Yellow, style = Stroke(width = s))
+        if (half) drawPath(Path().apply { moveTo(w / 2, s); lineTo(s, w / 2); lineTo(w / 2, w - s); close() }, Walkerias.Yellow)
+        drawPath(p, Walkerias.Yellow, style = Stroke(width = s))
     }
 }
 
@@ -389,7 +389,7 @@ private fun ExploreMap(
     // TextureView e cor de carregamento escura: com o GLSurfaceView o primeiro quadro às vezes
     // só saía depois de um toque, e o fundo bege padrão aparecia no lugar do mapa.
     val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(0xFF0B0C0D.toInt()))
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(Walkerias.Bg.toArgb()))
             .apply { onCreate(Bundle()) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }

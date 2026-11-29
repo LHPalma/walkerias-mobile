@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
@@ -47,10 +48,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.explore.ExploreDistrict
 import dev.lhpalma.walkerias.domain.explore.ExploreSummary
+import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.domain.streets.StreetProgressView
 import dev.lhpalma.walkerias.domain.streets.StreetRules
 import dev.lhpalma.walkerias.domain.streets.StreetState
 import dev.lhpalma.walkerias.domain.streets.StreetsSummary
+import dev.lhpalma.walkerias.map.MapColors
 import dev.lhpalma.walkerias.map.HereLayer
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.StreetsLayers
@@ -68,7 +71,6 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
-private val Yellow = Color(0xFFF2C94C)
 
 /** O que foi tocado no mapa de ruas. */
 private sealed interface StreetPick {
@@ -143,7 +145,7 @@ private fun StreetsHud(s: StreetsSummary, regions: ExploreSummary, status: Strin
             else "$city · ${s.inProgress} andando · ${s.byDistrict.size} bairro(s)",
             style = Walkerias.small.copy(fontSize = 10.sp),
         )
-        if (status != null) Text(status, style = Walkerias.small.copy(fontSize = 10.sp, color = Yellow))
+        if (status != null) Text(status, style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
     }
 }
 
@@ -152,7 +154,7 @@ private fun StreetCard(v: StreetProgressView, regions: ExploreSummary, onClose: 
     val found = v.state == StreetState.DISCOVERED
     val district = regions.districts.firstOrNull { it.district.id == v.district }?.district?.name.orEmpty()
     Column(
-        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, if (found) Walkerias.Text else Yellow).padding(12.dp),
+        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, if (found) Walkerias.Text else Walkerias.Yellow).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -160,7 +162,7 @@ private fun StreetCard(v: StreetProgressView, regions: ExploreSummary, onClose: 
                 Text(
                     when (v.state) { StreetState.DISCOVERED -> "RUA DESCOBERTA"; StreetState.IN_PROGRESS -> "ANDANDO"; else -> "A DESCOBRIR" } +
                         if (district.isNotBlank()) " · ${district.uppercase()}" else "",
-                    style = Walkerias.label.copy(color = if (found) Walkerias.Muted else Yellow),
+                    style = Walkerias.label.copy(color = if (found) Walkerias.Muted else Walkerias.Yellow),
                 )
                 Text(v.street.name, style = Walkerias.body.copy(fontSize = 16.sp))
             }
@@ -231,7 +233,7 @@ private fun StreetBar(pct: Int) {
         for (i in 0 until 20) {
             val lit = i < pct / 5
             val goal = i == 17
-            Box(Modifier.weight(1f).height(8.dp).background(when { lit && pct >= 90 -> Walkerias.Text; lit -> Yellow; goal -> Walkerias.LineStrong; else -> Walkerias.Line }))
+            Box(Modifier.weight(1f).height(8.dp).background(when { lit && pct >= 90 -> Walkerias.Text; lit -> Walkerias.Yellow; goal -> Walkerias.LineStrong; else -> Walkerias.Line }))
         }
     }
 }
@@ -245,7 +247,7 @@ private fun StreetsLegend() {
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
     ) {
         LineItem("DESCOBERTA", Walkerias.Text, 3f, dashed = false)
-        LineItem("ANDANDO", Yellow, 3f, dashed = false)
+        LineItem("ANDANDO", Walkerias.Yellow, 3f, dashed = false)
         LineItem("A DESCOBRIR", Walkerias.Muted, 1.5f, dashed = true)
     }
 }
@@ -280,7 +282,7 @@ private fun StreetsMap(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(0xFF0B0C0D.toInt()))
+        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(Walkerias.Bg.toArgb()))
             .apply { onCreate(Bundle()) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -418,7 +420,7 @@ private fun StreetsMap(
         val labels = shown.map { d ->
             val c = streets.byDistrict[d.district.id]
             if (c != null) StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\n${c.first} / ${c.second} RUAS", "#EDEDED")
-            else StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\nRUAS A BAIXAR", ExploreLayersYellow)
+            else StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\nRUAS A BAIXAR", MapColors.YELLOW)
         }
         val prepared = withContext(Dispatchers.Default) { StreetsLayers.prepare(streets.views, shown.map { it.district }, labels) }
         if (!s.isFullyLoaded) return@LaunchedEffect
@@ -432,7 +434,6 @@ private fun StreetsMap(
     }
 }
 
-private const val ExploreLayersYellow = "#F2C94C"
 private const val STREETS_TILT = 55.0
 private const val STREETS_MAX_TILT = 60.0
 
@@ -445,19 +446,9 @@ private fun nearestStreet(views: List<StreetProgressView>, lat: Double, lon: Dou
         val st = v.street
         if (lat < st.minLat - dLat || lat > st.maxLat + dLat || lon < st.minLon - dLat * 1.1 || lon > st.maxLon + dLat * 1.1) continue
         for (w in st.ways) for (i in 0 until w.size - 1) {
-            val d = segDist(lat, lon, w.lat[i], w.lon[i], w.lat[i + 1], w.lon[i + 1])
+            val d = Geo.segDistM(lat, lon, w.lat[i], w.lon[i], w.lat[i + 1], w.lon[i + 1])
             if (d < bestD) { bestD = d; best = v }
         }
     }
     return best
-}
-
-private fun segDist(lat: Double, lon: Double, la: Double, lo: Double, lb: Double, ob: Double): Double {
-    val kx = 111_320.0 * cos(Math.toRadians(lat)); val ky = 110_574.0
-    val px = lon * kx; val py = lat * ky
-    val ax = lo * kx; val ay = la * ky; val bx = ob * kx; val by = lb * ky
-    val dx = bx - ax; val dy = by - ay
-    val len2 = dx * dx + dy * dy
-    val t = if (len2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / len2).coerceIn(0.0, 1.0)
-    return hypot(px - (ax + t * dx), py - (ay + t * dy))
 }
