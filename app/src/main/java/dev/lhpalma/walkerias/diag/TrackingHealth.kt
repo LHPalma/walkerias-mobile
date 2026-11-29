@@ -22,3 +22,23 @@ data class TrackingHealth(
     /** O app religou a gravação ao abrir porque o sistema tinha fechado o serviço. */
     val restarted: Boolean = false,
 )
+
+/** Regra do estado da gravação, sem Android (o ViewModel junta os dados e chama esta). */
+object HealthRules {
+    /**
+     * - Desligado nos ajustes: OFF.
+     * - Ligado, mas sem serviço no processo: STOPPED (o sistema fechou o app).
+     * - Serviço vivo, sistema sem localização: NO_GPS.
+     * - Sem ponto novo há mais de max(10 min, 5 intervalos), fora do "só em movimento": STALE.
+     */
+    fun state(enabled: Boolean, running: Boolean, gpsAvailable: Boolean, onlyWhenMoving: Boolean, lastFixAgoMin: Long?, intervalSeconds: Int): HealthState {
+        val staleAfter = maxOf(10L, intervalSeconds * 5L / 60)
+        return when {
+            !enabled -> HealthState.OFF
+            !running -> HealthState.STOPPED
+            !gpsAvailable -> HealthState.NO_GPS
+            !onlyWhenMoving && lastFixAgoMin != null && lastFixAgoMin > staleAfter -> HealthState.STALE
+            else -> HealthState.OK
+        }
+    }
+}

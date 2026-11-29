@@ -15,47 +15,25 @@ import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.PlaceNamer
 import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.Settings
-import dev.lhpalma.walkerias.data.hotspots.HotspotRepository
-import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.data.regions.RegionRepository
-import dev.lhpalma.walkerias.data.streets.StreetRepository
-import dev.lhpalma.walkerias.diag.Diagnostics
-import dev.lhpalma.walkerias.diag.GpsGaps
-import dev.lhpalma.walkerias.diag.HealthState
-import dev.lhpalma.walkerias.diag.TrackingHealth
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.StatsCalculator
 import dev.lhpalma.walkerias.domain.YearSummary
 import dev.lhpalma.walkerias.domain.YearSummaryCalculator
-import dev.lhpalma.walkerias.domain.explore.ExploreSummary
-import dev.lhpalma.walkerias.domain.hotspots.CheckInResult
-import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
-import dev.lhpalma.walkerias.domain.rail.RailSummary
-import dev.lhpalma.walkerias.domain.rail.StationState
-import dev.lhpalma.walkerias.domain.streets.StreetsSummary
 import dev.lhpalma.walkerias.location.DemoWalker
-import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.location.TrackingService
 import dev.lhpalma.walkerias.widget.WidgetUpdater
-import java.io.File
-import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.BitSet
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -63,7 +41,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
-import org.maplibre.android.geometry.LatLng
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ctx = application
@@ -172,173 +149,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
     }
 
-    // ---------- Explorar ----------
-    private val exploreDao = ctx.app.database.exploreDao()
-
-    /** Quadrados liberados (para a névoa). */
-    val exploreCells: StateFlow<Set<Long>> = exploreDao.observeCellIds()
-        .map { it.toHashSet() as Set<Long> }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    val exploreSummary: StateFlow<ExploreSummary> = combine(
-        RegionRepository.index, exploreDao.observeDistrictCounts(), exploreDao.observeVisits(), exploreCells,
-    ) { index, counts, visits, cells ->
-        ExploreSummary.of(
-            index,
-            counts.associate { it.district to (it.cells to it.path) },
-            visits.associate { it.district to ((it.visitedMillis != null) to (it.passedMillis != null)) },
-            cells.size,
-        )
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExploreSummary.EMPTY)
-
-    val regionStatus: StateFlow<String?> = RegionRepository.status
-
-    /** Ruas dos bairros baixados, com o quanto de cada uma foi andado. */
-    val streetsSummary: StateFlow<StreetsSummary> = combine(
-        StreetRepository.sets, exploreDao.observeStreetProgress(),
-    ) { sets, rows ->
-        StreetsSummary.of(
-            sets, rows.associate { (it.district to it.street) to BitSet.valueOf(it.bits) },
-        )
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StreetsSummary.EMPTY)
-
-    val streetStatus: StateFlow<String?> = StreetRepository.status
-
-    // ---------- Saúde da gravação (para depurar) ----------
-    private var restartedOnce = false
-    val health: StateFlow<TrackingHealth> = flow {
-        while (true) {
-            emit(computeHealth())
-            delay(20_000)
-        }
-    }.flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrackingHealth())
-
-    private suspend fun computeHealth(): TrackingHealth {
-        val s = repo.current()
-        val running = TrackingService.running
-        // Ligado nos ajustes, mas o serviço sumiu: o sistema fechou o app. Religa uma vez.
-        if (s.trackingEnabled && !running && !restartedOnce && Permissions.canTrack(ctx)) {
-            restartedOnce = true
-            Diagnostics.log(ctx, "SERVICO", "app aberto e o serviço não estava rodando: religando")
-            runCatching { TrackingService.start(ctx) }
-        }
-        val today = LocalDate.now().toEpochDay()
-        val points = dao.pointsOfDay(today).filter { it.source == PointSource.APP }
-        val lastFix = maxOf(TrackingService.lastFixMillis, points.maxOfOrNull { it.timestamp } ?: 0L)
-        val agoMin = if (lastFix == 0L) null else (System.currentTimeMillis() - lastFix) / 60_000
-        val staleAfter = maxOf(10L, s.intervalSeconds * 5L / 60)
-        val state = when {
-            !s.trackingEnabled -> HealthState.OFF
-            !running -> HealthState.STOPPED
-            !TrackingService.gpsAvailable -> HealthState.NO_GPS
-            !s.onlyWhenMoving && agoMin != null && agoMin > staleAfter -> HealthState.STALE
-            else -> HealthState.OK
-        }
-        val crash = Diagnostics.recentCrash(ctx)?.let {
-            Instant.ofEpochMilli(it.lastModified()).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-        }
-        return TrackingHealth(
-            state = state,
-            batteryFree = Permissions.ignoresBatteryOptimizations(ctx),
-            lastFixAgoMin = agoMin,
-            gapsToday = GpsGaps.of(points),
-            crashAt = crash,
-            restarted = restartedOnce && running,
-        )
-    }
-
-    /** Monta o .zip de diagnóstico e devolve o arquivo (a tela abre o compartilhar). */
-    suspend fun exportDiagnostics(): File = Diagnostics.export(ctx)
-
-    suspend fun diagnosticsStatus(): String = Diagnostics.status(ctx)
-
-    // ---------- Linhas de trem e metrô ----------
-    private val railDao = ctx.app.database.railDao()
-
-    val railSummary: StateFlow<RailSummary> = combine(
-        RailRepository.network, railDao.observeStations(), railDao.observeHops(),
-    ) { net, st, hops ->
-        RailSummary(
-            net,
-            st.associate { it.station to if (it.visitedMillis != null) StationState.VISITED else StationState.PASSED },
-            st.mapNotNull { v -> v.visitedMillis?.let { v.station to it } }.toMap(),
-            hops.map { it.line to it.hop }.toSet(),
-        )
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RailSummary.EMPTY)
-
-    // ---------- Hotspots ----------
-    private val hotspotDao = ctx.app.database.hotspotDao()
-
-    val hotspotsSummary: StateFlow<HotspotsSummary> = combine(
-        HotspotRepository.points, RegionRepository.index, hotspotDao.observeCounts(),
-    ) { points, index, counts ->
-        HotspotsSummary.of(
-            points, { h -> index.find(h.lat, h.lon)?.id ?: 0L }, counts.associate { it.hotspot to (it.total to it.lastMillis) },
-        )
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HotspotsSummary.EMPTY)
-
-    val checkIn = MutableStateFlow(CheckInState())
-
-    /** Check-in com a posição de agora. */
-    fun checkIn(id: String) = viewModelScope.launch {
-        val h = HotspotRepository.points.value.firstOrNull { it.id == id } ?: return@launch
-        checkIn.value = CheckInState(id, busy = true)
-        val r = HotspotRepository.checkIn(ctx, hotspotDao, h)
-        checkIn.value = CheckInState(id, busy = false, message = checkInText(r), ok = r == CheckInResult.Done)
-    }
-
-    private fun checkInText(r: CheckInResult) = when (r) {
-        CheckInResult.Done -> "Check-in feito."
-        CheckInResult.AlreadyToday -> "Você já fez check-in aqui hoje. Volte amanhã."
-        is CheckInResult.TooFar ->
-            "Você está a ${if (r.distM < 1000) "${r.distM} m" else "%.1f km".format(Locale.forLanguageTag("pt-BR"), r.distM / 1000.0)}. Chegue a ${r.reachM} m do lugar."
-        is CheckInResult.BadFix -> "GPS impreciso agora (±${r.accuracyM} m). Tente de novo em céu aberto."
-        CheckInResult.NoLocation -> "Não consegui sua posição. A localização do celular está ligada?"
-        CheckInResult.NoPermission -> "Sem permissão de localização precisa. Libere nos ajustes do Android."
-    }
-
-    /** Mapa de ruas / Ajustes: baixa já as ruas dos bairros onde você andou. */
-    fun downloadStreets() = viewModelScope.launch {
-        StreetRepository.requestIfMissing(ctx, settings.value.regionsWifiOnly, force = true)
-    }
-
-    /** Último ponto gravado, para centralizar o Explorar e baixar a cidade de onde você está. */
-    val lastPoint = MutableStateFlow<LatLng?>(null)
-
-    init {
-        viewModelScope.launch {
-            StreetRepository.load(ctx, RegionRepository.load(ctx))
-            HotspotRepository.load(ctx)
-            RailRepository.load(ctx)
-            dao.latest()?.let { lastPoint.value = LatLng(it.lat, it.lon) }
-        }
-    }
-
     fun setVehiclesDiscover(v: Boolean) = viewModelScope.launch {
         repo.setVehiclesDiscover(v)
         ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
     }
 
     fun setRegionsWifiOnly(v: Boolean) = viewModelScope.launch { repo.setRegionsWifiOnly(v) }
-    fun setExplore3d(v: Boolean) = viewModelScope.launch { repo.setExplore3d(v) }
     fun setEffectsMode(m: EffectsMode) = viewModelScope.launch { repo.setEffectsMode(m) }
     fun setEffect(e: Effect, on: Boolean) = viewModelScope.launch { repo.setEffect(e, on) }
-
-    /** Ajustes > Baixar agora: bairros da cidade onde está o último ponto gravado. */
-    fun downloadRegionsHere() = viewModelScope.launch {
-        val p = dao.latest()
-        if (p == null) {
-            RegionRepository.setStatusPublic("Grave algum ponto primeiro: o app baixa a cidade de onde você está.")
-            return@launch
-        }
-        RegionRepository.request(ctx, p.lat, p.lon, settings.value.regionsWifiOnly, force = true)
-    }
 
     /** Mensagem da importação do Google (null = nada em andamento ou feito). */
     val importStatus = MutableStateFlow<String?>(null)
@@ -413,11 +231,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         timeline.deleteAllSegments()
         timeline.deleteAllVisits()
         timeline.deleteAllHints()
-        exploreDao.clearCells()
-        exploreDao.clearVisits()
-        exploreDao.clearAllStreets()
-        hotspotDao.clear()
-        railDao.clearStations(); railDao.clearHops()
+        val db = ctx.app.database
+        db.exploreDao().clearCells()
+        db.exploreDao().clearVisits()
+        db.exploreDao().clearAllStreets()
+        db.hotspotDao().clear()
+        db.railDao().clearStations(); db.railDao().clearHops()
         WidgetUpdater.refreshNow(ctx)
     }
 

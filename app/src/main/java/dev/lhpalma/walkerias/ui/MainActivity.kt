@@ -34,16 +34,18 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    private val explore: ExploreViewModel by viewModels()
+    private val diag: DiagnosticsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { WalkeriasTheme { WalkeriasRoot(vm) } }
+        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag) } }
     }
 }
 
 @Composable
-private fun WalkeriasRoot(vm: MainViewModel) {
+private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val day by vm.selectedDay.collectAsStateWithLifecycle()
@@ -58,16 +60,16 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val importStatus by vm.importStatus.collectAsStateWithLifecycle()
     val redetecting by vm.redetecting.collectAsStateWithLifecycle()
     val daySegments by vm.daySegments.collectAsStateWithLifecycle()
-    val exploreSummary by vm.exploreSummary.collectAsStateWithLifecycle()
-    val exploreCells by vm.exploreCells.collectAsStateWithLifecycle()
-    val lastPoint by vm.lastPoint.collectAsStateWithLifecycle()
-    val regionStatus by vm.regionStatus.collectAsStateWithLifecycle()
-    val streetsSummary by vm.streetsSummary.collectAsStateWithLifecycle()
-    val streetStatus by vm.streetStatus.collectAsStateWithLifecycle()
-    val hotspotsSummary by vm.hotspotsSummary.collectAsStateWithLifecycle()
-    val checkIn by vm.checkIn.collectAsStateWithLifecycle()
-    val railSummary by vm.railSummary.collectAsStateWithLifecycle()
-    val health by vm.health.collectAsStateWithLifecycle()
+    val exploreSummary by explore.summary.collectAsStateWithLifecycle()
+    val exploreCells by explore.cells.collectAsStateWithLifecycle()
+    val lastPoint by explore.lastPoint.collectAsStateWithLifecycle()
+    val regionStatus by explore.regionStatus.collectAsStateWithLifecycle()
+    val streetsSummary by explore.streets.collectAsStateWithLifecycle()
+    val streetStatus by explore.streetStatus.collectAsStateWithLifecycle()
+    val hotspotsSummary by explore.hotspots.collectAsStateWithLifecycle()
+    val checkIn by explore.checkIn.collectAsStateWithLifecycle()
+    val railSummary by explore.rail.collectAsStateWithLifecycle()
+    val health by diag.health.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
@@ -107,9 +109,9 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                 )
                 Tab.EXPLORAR -> ExploreScreen(
                     summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
-                    streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { vm.downloadStreets() },
-                    hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = vm::checkIn,
-                    onToggle3d = { vm.setExplore3d(!settings.explore3d) },
+                    streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { explore.downloadStreets() },
+                    hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = explore::checkIn,
+                    onToggle3d = { explore.setExplore3d(!settings.explore3d) },
                     rail = railSummary,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
@@ -146,14 +148,14 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onRegionsWifiOnly = vm::setRegionsWifiOnly,
                     onEffectsMode = vm::setEffectsMode,
                     onEffect = vm::setEffect,
-                    onDownloadRegions = { vm.downloadRegionsHere() },
+                    onDownloadRegions = { explore.downloadRegionsHere() },
                     regionStatus = regionStatus,
-                    onDownloadStreets = { vm.downloadStreets() },
+                    onDownloadStreets = { explore.downloadStreets() },
                     streetStatus = streetStatus,
                     health = health,
                     onExportDiagnostics = {
                         scope.launch {
-                            val f = vm.exportDiagnostics()
+                            val f = diag.export()
                             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
                             val send = Intent(Intent.ACTION_SEND)
                                 .setType("application/zip")
@@ -163,7 +165,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                             context.startActivity(Intent.createChooser(send, "Mandar diagnóstico"))
                         }
                     },
-                    diagnosticsStatus = { vm.diagnosticsStatus() },
+                    diagnosticsStatus = { diag.status() },
                     regionSummary = remember(regionStatus, exploreSummary) { RegionRepository.summary() },
                 )
             }
