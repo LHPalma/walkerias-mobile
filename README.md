@@ -19,6 +19,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Depois de instalar, segure na tela inicial › Widgets › **Walkerias · rota de hoje**.
 
+## Releases
+
+Cada versão nova (o `versionName` em `app/build.gradle.kts`) vira um release no GitHub com o
+APK, publicado pelo workflow `release.yml` a cada push na `main`. O APK é assinado com a chave
+guardada no secret `WALKERIAS_KEYSTORE_B64` (o keystore em base64), a mesma dos APKs de teste,
+então dá para instalar uma versão por cima da outra.
+
 ## O que tem na v1
 
 | Parte | Onde está |

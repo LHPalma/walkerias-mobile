@@ -21,6 +21,20 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    // Os releases do GitHub são assinados com a mesma chave dos APKs de teste, para o celular
+    // aceitar instalar um por cima do outro. No Actions a chave vem do secret
+    // WALKERIAS_KEYSTORE_B64; sem ela, vale a chave de debug da máquina.
+    signingConfigs {
+        getByName("debug") {
+            System.getenv("WALKERIAS_KEYSTORE")?.let { path ->
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
