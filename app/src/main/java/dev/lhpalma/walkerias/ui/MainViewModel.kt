@@ -184,6 +184,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRegionsWifiOnly(v: Boolean) = viewModelScope.launch { repo.setRegionsWifiOnly(v) }
+    fun setEffectsMode(m: dev.lhpalma.walkerias.data.EffectsMode) = viewModelScope.launch { repo.setEffectsMode(m) }
+    fun setEffect(e: dev.lhpalma.walkerias.data.Effect, on: Boolean) = viewModelScope.launch { repo.setEffect(e, on) }
 
     /** Ajustes > Baixar agora: bairros da cidade onde está o último ponto gravado. */
     fun downloadRegionsHere() = viewModelScope.launch {

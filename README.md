@@ -146,6 +146,10 @@ bairros cadastrados no OSM abre a névoa normalmente, só sem a contagem por bai
 Os arquivos ficam em `files/regions/<id-da-relação>.json`. O de SP foi gerado com o mesmo
 formato a partir do Overpass (limites simplificados a 5 m).
 
+**Efeitos.** Ajustes › Efeitos tem três modos: PERFORMANCE (sem animações), BELEZA (tudo
+ligado, o padrão) e AVANÇADO, para ligar um por um: névoa animada, pontos na névoa, névoa
+detalhada (desligada vira um cinza liso) e câmera animada (vale também para o mapa do HOJE).
+
 ## Créditos
 
 - Mapa: © OpenStreetMap (colaboradores) · tiles do [OpenFreeMap](https://openfreemap.org) ·

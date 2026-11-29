@@ -77,6 +77,8 @@ fun AjustesScreen(
     onDownloadRegions: () -> Unit = {},
     regionStatus: String? = null,
     regionSummary: String = "",
+    onEffectsMode: (dev.lhpalma.walkerias.data.EffectsMode) -> Unit = {},
+    onEffect: (dev.lhpalma.walkerias.data.Effect, Boolean) -> Unit = { _, _ -> },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var motionGranted by remember { mutableStateOf(Permissions.hasActivity(context)) }
@@ -126,6 +128,24 @@ fun AjustesScreen(
         SwitchRow("Nome das ruas", "avenidas a partir do zoom 13, ruas a partir do 15", settings.streetNames, onStreetNames)
 
         Spacer(Modifier.height(24.dp))
+        SectionLabel("EFEITOS", Modifier.padding(bottom = 8.dp))
+        val modes = dev.lhpalma.walkerias.data.EffectsMode.entries
+        SegmentedRow(listOf("PERFORMANCE", "BELEZA", "AVANÇADO"), modes.indexOf(settings.effectsMode)) { onEffectsMode(modes[it]) }
+        Text(
+            when (settings.effectsMode) {
+                dev.lhpalma.walkerias.data.EffectsMode.PERFORMANCE -> "Sem animações. Mais leve e gasta menos bateria."
+                dev.lhpalma.walkerias.data.EffectsMode.BEAUTY -> "Todos os efeitos ligados."
+                dev.lhpalma.walkerias.data.EffectsMode.ADVANCED -> "Escolha efeito por efeito."
+            },
+            style = Walkerias.small, modifier = Modifier.padding(top = 6.dp),
+        )
+        if (settings.effectsMode == dev.lhpalma.walkerias.data.EffectsMode.ADVANCED) {
+            dev.lhpalma.walkerias.data.Effect.entries.forEach { e ->
+                SwitchRow(e.title, e.subtitle, e in settings.customEffects) { onEffect(e, it) }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
         SectionLabel("WIDGET", Modifier.padding(bottom = 4.dp))
         SwitchRow("Usar o mesmo modo no widget", "desligado: widget sempre em 2D", settings.widgetSameMode, onWidgetSameMode)
 

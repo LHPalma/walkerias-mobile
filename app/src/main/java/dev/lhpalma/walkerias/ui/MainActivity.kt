@@ -126,6 +126,8 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onMotionGranted = { if (settings.trackingEnabled) MotionHints.register(context) },
                     onVehiclesDiscover = vm::setVehiclesDiscover,
                     onRegionsWifiOnly = vm::setRegionsWifiOnly,
+                    onEffectsMode = vm::setEffectsMode,
+                    onEffect = vm::setEffect,
                     onDownloadRegions = { vm.downloadRegionsHere() },
                     regionStatus = regionStatus,
                     regionSummary = androidx.compose.runtime.remember(regionStatus, exploreSummary) { dev.lhpalma.walkerias.data.regions.RegionRepository.summary() },

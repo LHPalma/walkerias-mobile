@@ -2,7 +2,9 @@ package dev.lhpalma.walkerias.ui
 
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
 
+import dev.lhpalma.walkerias.data.Effects
 
+import dev.lhpalma.walkerias.data.Effect
 
 import androidx.compose.runtime.saveable.rememberSaveable
 
@@ -100,7 +102,7 @@ fun ExploreScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ExploreMap(
                 summary = summary, cells = cells, selected = selected, streetNames = settings.streetNames,
-                autoZoom = settings.autoZoom, here = here,
+                autoZoom = settings.autoZoom, here = here, effects = settings.effects,
                 onSelect = { selectedId = it }, modifier = Modifier.fillMaxSize(),
             )
             Hud(summary, Modifier.align(Alignment.TopStart).padding(10.dp))
@@ -259,6 +261,7 @@ private fun ExploreMap(
     streetNames: Boolean,
     autoZoom: Int,
     here: LatLng?,
+    effects: Effects,
     onSelect: (Long?) -> Unit,
     modifier: Modifier,
 ) {
@@ -278,9 +281,10 @@ private fun ExploreMap(
     /** Centro (linha, coluna) da imagem de névoa; muda só quando a câmera chega perto da borda. */
     var fogCenter by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
-    val detail = true
-    val animated = true
-    val dots = true
+    val detail = Effect.FOG_DETAIL in effects
+    val animated = Effect.FOG_ANIMATION in effects && detail
+    val dots = Effect.FOG_DOTS in effects
+    val animateCamera = Effect.CAMERA in effects
     val currentSummary by rememberUpdatedState(summary)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
@@ -350,7 +354,7 @@ private fun ExploreMap(
 
         if (here != null) {
             RecenterButton(active = false, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                map?.animateCamera(CameraUpdateFactory.newLatLngZoom(here, 15.5), 600)
+                map?.go(CameraUpdateFactory.newLatLngZoom(here, 15.5), animateCamera)
             }
         }
     }

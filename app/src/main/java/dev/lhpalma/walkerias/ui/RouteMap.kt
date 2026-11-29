@@ -69,6 +69,8 @@ fun RouteMap(
     /** Muda quando o dia mostrado muda: volta a enquadrar a rota. */
     fitKey: Any? = null,
     streetNames: Boolean = false,
+    /** Desligado (Ajustes › Efeitos), a câmera pula direto em vez de deslizar. */
+    animateCamera: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -165,19 +167,19 @@ fun RouteMap(
             Follow.ME -> {
                 val p = here ?: stats.last?.let { LatLng(it.lat, it.lon) } ?: return@LaunchedEffect
                 val zoom = maxOf(m.cameraPosition.zoom, ME_ZOOM)
-                m.animateCamera(
+                m.go(
                     CameraUpdateFactory.newCameraPosition(
                         CameraPosition.Builder().target(p).zoom(zoom).tilt(tilt).build()
-                    ), 600
+                    ), animateCamera
                 )
             }
             Follow.ROUTE -> {
                 if (stats.isEmpty) {
                     val p = here ?: return@LaunchedEffect
-                    m.animateCamera(
+                    m.go(
                         CameraUpdateFactory.newCameraPosition(
                             CameraPosition.Builder().target(p).zoom(ME_ZOOM).tilt(tilt).build()
-                        ), 600
+                        ), animateCamera
                     )
                     return@LaunchedEffect
                 }
@@ -189,7 +191,7 @@ fun RouteMap(
                 val camera = CameraPosition.Builder(fitted)
                     .zoom(minOf(fitted.zoom, RouteOverlay.MAX_FIT_ZOOM))
                     .build()
-                m.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 600)
+                m.go(CameraUpdateFactory.newCameraPosition(camera), animateCamera)
             }
         }
     }
@@ -218,4 +220,9 @@ internal fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onCl
             cell(4, 4)
         }
     }
+}
+
+/** Move a câmera deslizando (600 ms) ou de uma vez. */
+internal fun org.maplibre.android.maps.MapLibreMap.go(update: org.maplibre.android.camera.CameraUpdate, animate: Boolean) {
+    if (animate) animateCamera(update, 600) else moveCamera(update)
 }

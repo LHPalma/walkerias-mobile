@@ -14,6 +14,26 @@ import kotlinx.coroutines.flow.map
 /** Como os prédios aparecem no mapa. */
 enum class MapMode { AUTO, ALWAYS_3D, ONLY_2D }
 
+/** Efeitos visuais: tudo desligado, tudo ligado, ou um por um. */
+enum class EffectsMode { PERFORMANCE, BEAUTY, ADVANCED }
+
+/** Um efeito que pode ser ligado sozinho no modo avançado. */
+enum class Effect(val title: String, val subtitle: String) {
+    FOG_ANIMATION("Névoa animada", "as nuvens de pixels mudam devagar"),
+    FOG_DOTS("Pontos na névoa", "pontinhos andando a esmo onde você não foi"),
+    FOG_DETAIL("Névoa detalhada", "nuvem em tons e borda em xadrez; desligado é um cinza liso"),
+    CAMERA("Câmera animada", "o mapa desliza ao centralizar; desligado pula direto"),
+}
+
+/** O que está valendo, já resolvido pelo modo escolhido. */
+data class Effects(val on: Set<Effect>) {
+    operator fun contains(e: Effect) = e in on
+    companion object {
+        val ALL = Effects(Effect.entries.toSet())
+        val NONE = Effects(emptySet())
+    }
+}
+
 data class Settings(
     val mapMode: MapMode = MapMode.AUTO,
     /** No modo automático, abaixo deste zoom o mapa vira 2D. */
@@ -28,7 +48,16 @@ data class Settings(
     val vehiclesDiscover: Boolean = false,
     /** Baixar os bairros de uma cidade nova só no Wi-Fi. */
     val regionsWifiOnly: Boolean = true,
-)
+    val effectsMode: EffectsMode = EffectsMode.BEAUTY,
+    /** Escolhas do modo avançado (as outras ficam guardadas, mas só valem nele). */
+    val customEffects: Set<Effect> = Effect.entries.toSet(),
+) {
+    val effects: Effects get() = when (effectsMode) {
+        EffectsMode.PERFORMANCE -> Effects.NONE
+        EffectsMode.BEAUTY -> Effects.ALL
+        EffectsMode.ADVANCED -> Effects(customEffects)
+    }
+}
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -44,6 +73,8 @@ class SettingsRepository(private val context: Context) {
         val streetNames = booleanPreferencesKey("street_names")
         val vehiclesDiscover = booleanPreferencesKey("vehicles_discover")
         val regionsWifiOnly = booleanPreferencesKey("regions_wifi_only")
+        val effectsMode = stringPreferencesKey("effects_mode")
+        fun effect(e: Effect) = booleanPreferencesKey("effect_" + e.name.lowercase())
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -57,6 +88,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setOnlyWhenMoving(value: Boolean) = edit { it[Keys.onlyMoving] = value }
     suspend fun setVehiclesDiscover(value: Boolean) = edit { it[Keys.vehiclesDiscover] = value }
     suspend fun setRegionsWifiOnly(value: Boolean) = edit { it[Keys.regionsWifiOnly] = value }
+    suspend fun setEffectsMode(mode: EffectsMode) = edit { it[Keys.effectsMode] = mode.name }
+    suspend fun setEffect(e: Effect, on: Boolean) = edit { it[Keys.effect(e)] = on }
     suspend fun setStreetNames(value: Boolean) = edit { it[Keys.streetNames] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
 
@@ -74,5 +107,7 @@ class SettingsRepository(private val context: Context) {
         streetNames = this[Keys.streetNames] ?: true,
         vehiclesDiscover = this[Keys.vehiclesDiscover] ?: false,
         regionsWifiOnly = this[Keys.regionsWifiOnly] ?: true,
+        effectsMode = this[Keys.effectsMode]?.let { runCatching { EffectsMode.valueOf(it) }.getOrNull() } ?: EffectsMode.BEAUTY,
+        customEffects = Effect.entries.filter { this[Keys.effect(it)] ?: true }.toSet(),
     )
 }

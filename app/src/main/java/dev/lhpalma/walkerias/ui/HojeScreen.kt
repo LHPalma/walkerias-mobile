@@ -136,7 +136,8 @@ fun HojeScreen(
                 RouteMap(
                     stats = stats, mode = settings.mapMode, autoZoom = settings.autoZoom,
                     showNow = isToday && (settings.trackingEnabled || demoRunning),
-                    here = here, fitKey = day, streetNames = settings.streetNames, modifier = Modifier.fillMaxSize()
+                    here = here, fitKey = day, streetNames = settings.streetNames,
+                    animateCamera = dev.lhpalma.walkerias.data.Effect.CAMERA in settings.effects, modifier = Modifier.fillMaxSize()
                 )
                 val chip = when {
                     demoRunning -> "SIMULANDO ${(demoProgress * 100).toInt()}%"
