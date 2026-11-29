@@ -20,6 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                 if (context.app.settings.current().trackingEnabled &&
                     Permissions.hasBackground(context)
                 ) {
+                    dev.lhpalma.walkerias.diag.Diagnostics.log(context, "SERVICO", "religando depois de ${if (intent.action == Intent.ACTION_BOOT_COMPLETED) "reiniciar o celular" else "atualizar o app"}")
                     runCatching { TrackingService.start(context) }
                 }
             } finally {

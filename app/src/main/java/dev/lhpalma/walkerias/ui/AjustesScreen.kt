@@ -78,6 +78,9 @@ fun AjustesScreen(
     regionStatus: String? = null,
     regionSummary: String = "",
     onDownloadStreets: () -> Unit = {},
+    health: dev.lhpalma.walkerias.diag.TrackingHealth = dev.lhpalma.walkerias.diag.TrackingHealth(),
+    onExportDiagnostics: () -> Unit = {},
+    diagnosticsStatus: suspend () -> String = { "" },
     streetStatus: String? = null,
     onEffectsMode: (dev.lhpalma.walkerias.data.EffectsMode) -> Unit = {},
     onEffect: (dev.lhpalma.walkerias.data.Effect, Boolean) -> Unit = { _, _ -> },
@@ -130,6 +133,31 @@ fun AjustesScreen(
         SwitchRow("Nome das ruas", "avenidas a partir do zoom 13, ruas a partir do 15", settings.streetNames, onStreetNames)
 
         Spacer(Modifier.height(24.dp))
+        SectionLabel("DIAGNÓSTICO", Modifier.padding(bottom = 6.dp))
+        Text(
+            "Gravação: ${health.state.label}" +
+                (health.lastFixAgoMin?.let { " · último ponto há $it min" } ?: "") +
+                "\nBateria: " + (if (health.batteryFree) "fora da otimização" else "otimizada (pode parar o GPS no bolso)") +
+                "\nBuracos no GPS hoje: ${health.gapsToday.size}" +
+                (health.crashAt?.let { "\nÚltimo fechamento inesperado: $it" } ?: ""),
+            style = Walkerias.small, modifier = Modifier.padding(bottom = 8.dp),
+        )
+        var statusText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { statusText = diagnosticsStatus() }
+        BlockButton("EXPORTAR DIAGNÓSTICO", onClick = onExportDiagnostics, primary = false, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        BlockButton("AJUSTES DE BATERIA DO APP", onClick = { openAppSettings(context) }, primary = false, modifier = Modifier.fillMaxWidth())
+        Text(
+            "O diagnóstico junta o registro do serviço de GPS, os erros de quando o app fechou e o banco com seus pontos num .zip. Mande pelo chat para análise.",
+            style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 6.dp),
+        )
+        statusText?.let { st ->
+            var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Text(if (open) "▾ DETALHES" else "▸ DETALHES", style = Walkerias.label, modifier = Modifier.padding(top = 8.dp).clickable { open = !open })
+            if (open) Text(st, style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 4.dp))
+        }
+
+        Spacer(Modifier.height(20.dp))
         SectionLabel("EFEITOS", Modifier.padding(bottom = 8.dp))
         val modes = dev.lhpalma.walkerias.data.EffectsMode.entries
         SegmentedRow(listOf("PERFORMANCE", "BELEZA", "AVANÇADO"), modes.indexOf(settings.effectsMode)) { onEffectsMode(modes[it]) }

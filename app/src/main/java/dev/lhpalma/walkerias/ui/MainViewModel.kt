@@ -180,6 +180,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val streetStatus: StateFlow<String?> = dev.lhpalma.walkerias.data.streets.StreetRepository.status
 
+    // ---------- Saúde da gravação (para depurar) ----------
+    private var restartedOnce = false
+    val health: StateFlow<dev.lhpalma.walkerias.diag.TrackingHealth> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(computeHealth())
+            kotlinx.coroutines.delay(20_000)
+        }
+    }.flowOn(kotlinx.coroutines.Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), dev.lhpalma.walkerias.diag.TrackingHealth())
+
+    private suspend fun computeHealth(): dev.lhpalma.walkerias.diag.TrackingHealth {
+        val s = repo.current()
+        val running = dev.lhpalma.walkerias.location.TrackingService.running
+        // Ligado nos ajustes, mas o serviço sumiu: o sistema fechou o app. Religa uma vez.
+        if (s.trackingEnabled && !running && !restartedOnce && dev.lhpalma.walkerias.location.Permissions.canTrack(ctx)) {
+            restartedOnce = true
+            dev.lhpalma.walkerias.diag.Diagnostics.log(ctx, "SERVICO", "app aberto e o serviço não estava rodando: religando")
+            runCatching { dev.lhpalma.walkerias.location.TrackingService.start(ctx) }
+        }
+        val today = java.time.LocalDate.now().toEpochDay()
+        val points = dao.pointsOfDay(today).filter { it.source == dev.lhpalma.walkerias.data.PointSource.APP }
+        val lastFix = maxOf(dev.lhpalma.walkerias.location.TrackingService.lastFixMillis, points.maxOfOrNull { it.timestamp } ?: 0L)
+        val agoMin = if (lastFix == 0L) null else (System.currentTimeMillis() - lastFix) / 60_000
+        val staleAfter = maxOf(10L, s.intervalSeconds * 5L / 60)
+        val state = when {
+            !s.trackingEnabled -> dev.lhpalma.walkerias.diag.HealthState.OFF
+            !running -> dev.lhpalma.walkerias.diag.HealthState.STOPPED
+            !dev.lhpalma.walkerias.location.TrackingService.gpsAvailable -> dev.lhpalma.walkerias.diag.HealthState.NO_GPS
+            !s.onlyWhenMoving && agoMin != null && agoMin > staleAfter -> dev.lhpalma.walkerias.diag.HealthState.STALE
+            else -> dev.lhpalma.walkerias.diag.HealthState.OK
+        }
+        val crash = dev.lhpalma.walkerias.diag.Diagnostics.recentCrash(ctx)?.let {
+            java.time.Instant.ofEpochMilli(it.lastModified()).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        }
+        return dev.lhpalma.walkerias.diag.TrackingHealth(
+            state = state,
+            batteryFree = dev.lhpalma.walkerias.location.Permissions.ignoresBatteryOptimizations(ctx),
+            lastFixAgoMin = agoMin,
+            gapsToday = dev.lhpalma.walkerias.diag.GpsGaps.of(points),
+            crashAt = crash,
+            restarted = restartedOnce && running,
+        )
+    }
+
+    /** Monta o .zip de diagnóstico e devolve o arquivo (a tela abre o compartilhar). */
+    suspend fun exportDiagnostics(): java.io.File = dev.lhpalma.walkerias.diag.Diagnostics.export(ctx)
+
+    suspend fun diagnosticsStatus(): String = dev.lhpalma.walkerias.diag.Diagnostics.status(ctx)
+
     // ---------- Linhas de trem e metrô ----------
     private val railDao = ctx.app.database.railDao()
 

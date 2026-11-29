@@ -23,6 +23,7 @@ class WalkeriasApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dev.lhpalma.walkerias.diag.Diagnostics.installCrashHandler(this)
         MapLibre.getInstance(this)
         createChannels()
         WidgetUpdater.schedulePeriodic(this)

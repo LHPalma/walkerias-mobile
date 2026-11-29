@@ -13,7 +13,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
+import dev.lhpalma.walkerias.diag.Diagnostics
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
@@ -45,10 +47,41 @@ class TrackingService : LifecycleService() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach(::save)
         }
+
+        override fun onLocationAvailability(availability: LocationAvailability) {
+            if (availability.isLocationAvailable != gpsAvailable) {
+                gpsAvailable = availability.isLocationAvailable
+                Diagnostics.log(this@TrackingService, "GPS", if (gpsAvailable) "localização voltou" else "localização indisponível (sistema segurou o GPS?)")
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+        Diagnostics.log(this, "SERVICO", "criado (pid ${android.os.Process.myPid()})")
+        // "estou vivo" a cada 10 min: um buraco aqui no registro = o sistema congelou ou matou o app
+        lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(10 * 60_000L)
+                val pm = getSystemService(android.os.PowerManager::class.java)
+                val ago = if (lastFixMillis == 0L) "nenhum ponto ainda" else "último ponto há ${(System.currentTimeMillis() - lastFixMillis) / 60_000} min"
+                Diagnostics.log(this@TrackingService, "VIVO", "$ago · tela ${if (pm.isInteractive) "ligada" else "desligada"} · soneca ${pm.isDeviceIdleMode} · economia ${pm.isPowerSaveMode}")
+            }
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Diagnostics.log(this, "SERVICO", "app tirado dos recentes (o serviço deve continuar)")
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        Diagnostics.log(
+            this, "SERVICO",
+            "start: ação=${intent?.action ?: "nenhuma (reiniciado pelo sistema depois de ser fechado)"} flags=$flags id=$startId",
+        )
         if (intent?.action == ACTION_STOP) {
             stopTracking()
             return START_NOT_STICKY
@@ -93,6 +126,10 @@ class TrackingService : LifecycleService() {
     }
 
     private fun save(location: Location) {
+        if (lastFixMillis != 0L && location.time - lastFixMillis > GAP_LOG_MS) {
+            Diagnostics.log(this, "GPS", "buraco de ${(location.time - lastFixMillis) / 60_000} min sem ponto (±${location.accuracy.toInt()} m agora)")
+        }
+        lastFixMillis = maxOf(lastFixMillis, location.time)
         val zone = ZoneId.systemDefault()
         val day = Instant.ofEpochMilli(location.time).atZone(zone).toLocalDate().toEpochDay()
         val point = TrackPoint(
@@ -145,6 +182,7 @@ class TrackingService : LifecycleService() {
     }
 
     private fun stopTracking() {
+        Diagnostics.log(this, "SERVICO", "pausado pelo usuário")
         fused.removeLocationUpdates(callback)
         MotionHints.unregister(this)
         lifecycleScope.launch {
@@ -157,6 +195,8 @@ class TrackingService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        running = false
+        Diagnostics.log(this, "SERVICO", "destruído")
         fused.removeLocationUpdates(callback)
         super.onDestroy()
     }
@@ -166,6 +206,17 @@ class TrackingService : LifecycleService() {
         const val ACTION_STOP = "dev.lhpalma.walkerias.STOP"
         private const val NOTIFICATION_ID = 42
         private const val WIDGET_REFRESH_MS = 5 * 60_000L
+        private const val GAP_LOG_MS = 5 * 60_000L
+
+        /** O serviço existe neste processo agora (se o sistema matar o app, volta a false). */
+        @Volatile var running = false
+            private set
+        /** Último aviso do sistema sobre a localização. */
+        @Volatile var gpsAvailable = true
+            private set
+        /** Horário do último ponto recebido nesta execução do serviço. */
+        @Volatile var lastFixMillis = 0L
+            private set
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(

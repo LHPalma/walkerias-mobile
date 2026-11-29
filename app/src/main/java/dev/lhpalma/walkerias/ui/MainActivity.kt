@@ -1,5 +1,7 @@
 package dev.lhpalma.walkerias.ui
 
+import kotlinx.coroutines.launch
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -61,12 +63,14 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val hotspotsSummary by vm.hotspotsSummary.collectAsStateWithLifecycle()
     val checkIn by vm.checkIn.collectAsStateWithLifecycle()
     val railSummary by vm.railSummary.collectAsStateWithLifecycle()
+    val health by vm.health.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
     Box(Modifier.fillMaxSize().background(Walkerias.Bg).safeDrawingPadding()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(tracking = settings.trackingEnabled)
+            TopBar(health.state.label, on = settings.trackingEnabled, alert = health.state.alert)
             if (showSetup) {
                 AtivarScreen(onStart = {
                     vm.startTracking()
@@ -95,6 +99,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onPickerYear = vm::showPickerYear,
                     segments = daySegments,
                     onCorrectSegment = vm::correctSegment,
+                    health = health,
                 )
                 Tab.EXPLORAR -> ExploreScreen(
                     summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
@@ -141,6 +146,20 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     regionStatus = regionStatus,
                     onDownloadStreets = { vm.downloadStreets() },
                     streetStatus = streetStatus,
+                    health = health,
+                    onExportDiagnostics = {
+                        scope.launch {
+                            val f = vm.exportDiagnostics()
+                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f)
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("application/zip")
+                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                .putExtra(android.content.Intent.EXTRA_SUBJECT, f.name)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(android.content.Intent.createChooser(send, "Mandar diagnóstico"))
+                        }
+                    },
+                    diagnosticsStatus = { vm.diagnosticsStatus() },
                     regionSummary = androidx.compose.runtime.remember(regionStatus, exploreSummary) { dev.lhpalma.walkerias.data.regions.RegionRepository.summary() },
                 )
             }

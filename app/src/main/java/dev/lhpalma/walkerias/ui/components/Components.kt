@@ -34,7 +34,11 @@ import dev.lhpalma.walkerias.ui.theme.Walkerias
 enum class Tab(val label: String) { HOJE("HOJE"), EXPLORAR("EXPLORAR"), HISTORICO("HISTORICO"), AJUSTES("AJUSTES") }
 
 @Composable
-fun TopBar(tracking: Boolean) {
+fun TopBar(tracking: Boolean) = TopBar(if (tracking) "GRAVANDO" else "PAUSADO", on = tracking, alert = false)
+
+/** Selo do topo com o estado real da gravação; [alert] pinta de amarelo (algo errado). */
+@Composable
+fun TopBar(label: String, on: Boolean, alert: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -42,12 +46,12 @@ fun TopBar(tracking: Boolean) {
         Text("WALKERIAS", style = Walkerias.pixel.copy(fontSize = 22.sp))
         Spacer(Modifier.weight(1f))
         Row(
-            modifier = Modifier.border(1.dp, Color(0xFF3A3F44)).padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.border(1.dp, if (alert) Color(0xFFF2C94C) else Color(0xFF3A3F44)).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).background(if (tracking) Walkerias.Text else Walkerias.Muted))
+            Box(Modifier.size(7.dp).background(when { alert -> Color(0xFFF2C94C); on -> Walkerias.Text; else -> Walkerias.Muted }))
             Spacer(Modifier.size(6.dp))
-            Text(if (tracking) "GRAVANDO" else "PAUSADO", style = Walkerias.small.copy(color = Walkerias.TextSoft))
+            Text(label, style = Walkerias.small.copy(color = if (alert) Color(0xFFF2C94C) else Walkerias.TextSoft))
         }
     }
 }

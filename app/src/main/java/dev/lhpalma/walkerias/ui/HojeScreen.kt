@@ -92,6 +92,7 @@ fun HojeScreen(
     onPickerYear: (Int) -> Unit = {},
     segments: List<ActivitySegment> = emptyList(),
     onCorrectSegment: (Long, String) -> Unit = { _, _ -> },
+    health: dev.lhpalma.walkerias.diag.TrackingHealth = dev.lhpalma.walkerias.diag.TrackingHealth(),
 ) {
     val isToday = day == LocalDate.now()
     var showPicker by remember { mutableStateOf(false) }
@@ -175,6 +176,8 @@ fun HojeScreen(
                 modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()
             )
         }
+
+        if (isToday) HealthCard(health, settings.trackingEnabled, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
