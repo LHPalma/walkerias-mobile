@@ -23,11 +23,14 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # O padrão instala o pacote "tools", que não existe mais nas cmdline-tools novas.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       # As bibliotecas do Compose de nov/2026 exigem a plataforma 37.2.
       - name: Plataforma Android 37.2
-        run: sdkmanager "platforms;android-37.2" "build-tools;36.1.0"
+        run: yes | sdkmanager --licenses > /dev/null; sdkmanager "platforms;android-37.2" "build-tools;36.1.0"
 
       - uses: gradle/actions/setup-gradle@v4
 
