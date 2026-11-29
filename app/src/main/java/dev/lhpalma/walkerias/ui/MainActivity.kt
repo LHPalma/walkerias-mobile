@@ -52,6 +52,10 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val importStatus by vm.importStatus.collectAsStateWithLifecycle()
     val redetecting by vm.redetecting.collectAsStateWithLifecycle()
     val daySegments by vm.daySegments.collectAsStateWithLifecycle()
+    val exploreSummary by vm.exploreSummary.collectAsStateWithLifecycle()
+    val exploreCells by vm.exploreCells.collectAsStateWithLifecycle()
+    val lastPoint by vm.lastPoint.collectAsStateWithLifecycle()
+    val regionStatus by vm.regionStatus.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -87,6 +91,9 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     segments = daySegments,
                     onCorrectSegment = vm::correctSegment,
                 )
+                Tab.EXPLORAR -> ExploreScreen(
+                    summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
+                )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,
                     summary = historySummary,
@@ -117,6 +124,11 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onRedetect = { vm.redetectAll() },
                     redetecting = redetecting,
                     onMotionGranted = { if (settings.trackingEnabled) MotionHints.register(context) },
+                    onVehiclesDiscover = vm::setVehiclesDiscover,
+                    onRegionsWifiOnly = vm::setRegionsWifiOnly,
+                    onDownloadRegions = { vm.downloadRegionsHere() },
+                    regionStatus = regionStatus,
+                    regionSummary = androidx.compose.runtime.remember(regionStatus, exploreSummary) { dev.lhpalma.walkerias.data.regions.RegionRepository.summary() },
                 )
             }
         }

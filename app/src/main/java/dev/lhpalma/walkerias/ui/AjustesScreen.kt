@@ -72,6 +72,11 @@ fun AjustesScreen(
     onRedetect: () -> Unit = {},
     redetecting: Boolean = false,
     onMotionGranted: () -> Unit = {},
+    onVehiclesDiscover: (Boolean) -> Unit = {},
+    onRegionsWifiOnly: (Boolean) -> Unit = {},
+    onDownloadRegions: () -> Unit = {},
+    regionStatus: String? = null,
+    regionSummary: String = "",
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var motionGranted by remember { mutableStateOf(Permissions.hasActivity(context)) }
@@ -131,6 +136,17 @@ fun AjustesScreen(
             onInterval(intervals[it])
         }
         SwitchRow("Gravar só em movimento", "economiza bateria parado", settings.onlyWhenMoving, onOnlyMoving)
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("EXPLORAR", Modifier.padding(bottom = 4.dp))
+        SwitchRow("Veículos contam na descoberta", "carro, ônibus e metrô também abrem a névoa", settings.vehiclesDiscover, onVehiclesDiscover)
+        SwitchRow("Baixar bairros só no Wi-Fi", "cidades novas vêm do OpenStreetMap", settings.regionsWifiOnly, onRegionsWifiOnly)
+        Text(
+            if (regionSummary.isBlank()) "Nenhuma cidade carregada." else "Bairros: $regionSummary",
+            style = Walkerias.small, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        )
+        BlockButton("BAIXAR BAIRROS DE ONDE ESTOU", onClick = onDownloadRegions, primary = false, modifier = Modifier.fillMaxWidth())
+        if (regionStatus != null) Text(regionStatus, style = Walkerias.small, modifier = Modifier.padding(top = 6.dp))
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("MEIO DE TRANSPORTE", Modifier.padding(bottom = 8.dp))

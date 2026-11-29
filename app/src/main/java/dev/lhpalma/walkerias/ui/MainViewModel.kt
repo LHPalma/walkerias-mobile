@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ActivitySegment
 import dev.lhpalma.walkerias.data.GoogleTimelineImporter
+import dev.lhpalma.walkerias.data.ExploreRepository
 import dev.lhpalma.walkerias.data.ModeRepository
+import dev.lhpalma.walkerias.data.regions.RegionRepository
+import dev.lhpalma.walkerias.domain.explore.ExploreSummary
 import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.PlaceNamer
 import dev.lhpalma.walkerias.domain.YearSummary
@@ -137,7 +140,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startDemo() { selectedDay.value = LocalDate.now(); DemoWalker.start(ctx) }
     fun stopDemo() = DemoWalker.stop()
-    fun clearDemo() = viewModelScope.launch { DemoWalker.clear(ctx) }
+    fun clearDemo() = viewModelScope.launch {
+        DemoWalker.clear(ctx)
+        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+    }
+
+    // ---------- Explorar ----------
+    private val exploreDao = ctx.app.database.exploreDao()
+
+    /** Quadrados liberados (para a névoa). */
+    val exploreCells: StateFlow<Set<Long>> = exploreDao.observeCellIds()
+        .map { it.toHashSet() as Set<Long> }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val exploreSummary: StateFlow<ExploreSummary> = combine(
+        RegionRepository.index, exploreDao.observeDistrictCounts(), exploreDao.observeVisits(), exploreCells,
+    ) { index, counts, visits, cells ->
+        ExploreSummary.of(
+            index,
+            counts.associate { it.district to (it.cells to it.path) },
+            visits.associate { it.district to ((it.visitedMillis != null) to (it.passedMillis != null)) },
+            cells.size,
+        )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExploreSummary.EMPTY)
+
+    val regionStatus: StateFlow<String?> = RegionRepository.status
+
+    /** Último ponto gravado, para centralizar o Explorar e baixar a cidade de onde você está. */
+    val lastPoint = MutableStateFlow<org.maplibre.android.geometry.LatLng?>(null)
+
+    init {
+        viewModelScope.launch {
+            RegionRepository.load(ctx)
+            dao.latest()?.let { lastPoint.value = org.maplibre.android.geometry.LatLng(it.lat, it.lon) }
+        }
+    }
+
+    fun setVehiclesDiscover(v: Boolean) = viewModelScope.launch {
+        repo.setVehiclesDiscover(v)
+        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
+    }
+
+    fun setRegionsWifiOnly(v: Boolean) = viewModelScope.launch { repo.setRegionsWifiOnly(v) }
+
+    /** Ajustes > Baixar agora: bairros da cidade onde está o último ponto gravado. */
+    fun downloadRegionsHere() = viewModelScope.launch {
+        val p = dao.latest()
+        if (p == null) {
+            RegionRepository.setStatusPublic("Grave algum ponto primeiro: o app baixa a cidade de onde você está.")
+            return@launch
+        }
+        RegionRepository.request(ctx, p.lat, p.lon, settings.value.regionsWifiOnly, force = true)
+    }
 
     /** Mensagem da importação do Google (null = nada em andamento ou feito). */
     val importStatus = MutableStateFlow<String?>(null)
@@ -175,6 +231,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun generateYesterday() = viewModelScope.launch {
         val yesterday = LocalDate.now().minusDays(1)
         DemoWalker.generateDay(ctx, yesterday)
+        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
         selectedDay.value = yesterday
         historyYear.value = yesterday.year
     }
@@ -183,6 +240,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun generateCommute() = viewModelScope.launch {
         val yesterday = LocalDate.now().minusDays(1)
         DemoWalker.generateCommuteDay(ctx, yesterday)
+        ExploreRepository.rebuild(ctx.app.database, ctx, RegionRepository.load(ctx))
         selectedDay.value = yesterday
         historyYear.value = yesterday.year
     }
@@ -210,6 +268,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         timeline.deleteAllSegments()
         timeline.deleteAllVisits()
         timeline.deleteAllHints()
+        exploreDao.clearCells()
+        exploreDao.clearVisits()
         WidgetUpdater.refreshNow(ctx)
     }
 

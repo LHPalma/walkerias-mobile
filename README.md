@@ -120,8 +120,35 @@ linha do tempo para corrigir; a correção não é sobrescrita quando o dia é r
 
 Para testar sem sair de casa: Ajustes › Debug › **Gerar ônibus + metrô de ontem**.
 
+## Explorar
+
+Aba EXPLORAR, mapa de **REGIÕES**: a cidade começa coberta por uma névoa pixelada e vai
+abrindo onde você anda.
+
+- A cidade é dividida em quadrados de ~40 m. Andar, correr ou pedalar abre uma faixa de
+  ~30 m de cada lado do caminho; uma parada de 10+ min abre o lugar. Carro, ônibus e metrô
+  só abrem se a chave Ajustes › Explorar › **Veículos contam na descoberta** estiver ligada.
+- Dar a volta no quarteirão abre o miolo (até 14 quadrados fechados pelo caminho), para não
+  sobrar névoa dentro de quadras onde não dá para entrar.
+- Cada bairro tem um estado: **NÃO VISITADO** (◇ vazio), **DE PASSAGEM** (◇ meio cheio:
+  só cruzou de veículo, ou ficou pouco) e **VISITADO** (parada de 10+ min ou 2% do bairro
+  aberto a pé). O % liberado é quadrados abertos ÷ área do bairro, com os níveis
+  RECONHECIDO (0–24), MAPEADO (25–49), INFILTRADO (50–74), DOMINADO (75–99) e LIBERADO (100).
+
+**Bairros de qualquer cidade.** São Paulo (96 distritos) vem no app. Quando você anda
+numa cidade que ainda não tem dados, o app baixa os bairros sozinho do OpenStreetMap
+(Overpass API) e escolhe o nível que divide a cidade: `admin_level` 9 ou 10, o que tiver
+mais divisões. Em SP são os distritos (9); em São Caetano do Sul, os bairros (10). Com
+**Baixar bairros só no Wi-Fi** ligado (padrão), o download espera uma rede sem limite de
+dados. Ajustes › Explorar › **Baixar bairros de onde estou** força o download. Cidade sem
+bairros cadastrados no OSM abre a névoa normalmente, só sem a contagem por bairro.
+
+Os arquivos ficam em `files/regions/<id-da-relação>.json`. O de SP foi gerado com o mesmo
+formato a partir do Overpass (limites simplificados a 5 m).
+
 ## Créditos
 
 - Mapa: © OpenStreetMap (colaboradores) · tiles do [OpenFreeMap](https://openfreemap.org) ·
   esquema OpenMapTiles. Renderização com MapLibre Native.
+- Limites de bairros: © colaboradores do OpenStreetMap, sob a ODbL, via Overpass API.
 - Fontes: Silkscreen e IBM Plex Mono, ambas sob a SIL Open Font License (ver `licenses/`).

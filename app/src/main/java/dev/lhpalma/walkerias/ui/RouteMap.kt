@@ -197,7 +197,7 @@ fun RouteMap(
 
 /** Botão quadrado com uma mira pixelada. Aceso (branco) enquanto acompanha sua posição. */
 @Composable
-private fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val bg = if (active) Walkerias.Text else Walkerias.Bg
     val fg = if (active) Walkerias.Bg else Walkerias.Text
     Box(

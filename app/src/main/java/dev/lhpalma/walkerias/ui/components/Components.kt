@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 
-enum class Tab(val label: String) { HOJE("HOJE"), HISTORICO("HISTORICO"), AJUSTES("AJUSTES") }
+enum class Tab(val label: String) { HOJE("HOJE"), EXPLORAR("EXPLORAR"), HISTORICO("HISTORICO"), AJUSTES("AJUSTES") }
 
 @Composable
 fun TopBar(tracking: Boolean) {
@@ -65,7 +65,7 @@ fun TabBar(current: Tab, onSelect: (Tab) -> Unit) {
                     .clickable(role = Role.Tab) { onSelect(tab) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(tab.label, style = Walkerias.pixel.copy(color = if (on) Walkerias.Bg else Walkerias.Muted))
+                Text(tab.label, style = Walkerias.pixel.copy(fontSize = 10.sp, color = if (on) Walkerias.Bg else Walkerias.Muted))
             }
         }
     }
