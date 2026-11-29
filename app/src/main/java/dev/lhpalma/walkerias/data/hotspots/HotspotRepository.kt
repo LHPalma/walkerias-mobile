@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -15,6 +16,7 @@ import dev.lhpalma.walkerias.domain.hotspots.CheckInResult
 import dev.lhpalma.walkerias.domain.hotspots.Hotspot
 import dev.lhpalma.walkerias.domain.hotspots.HotspotKind
 import dev.lhpalma.walkerias.location.Permissions
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,10 +25,9 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-import java.io.File
 
 /** Um check-in feito num hotspot. */
-@Entity(tableName = "hotspot_checkins", indices = [androidx.room.Index("hotspot")])
+@Entity(tableName = "hotspot_checkins", indices = [Index("hotspot")])
 data class HotspotCheckIn(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** Id OSM do lugar ("n123", "w456", "r789"). */

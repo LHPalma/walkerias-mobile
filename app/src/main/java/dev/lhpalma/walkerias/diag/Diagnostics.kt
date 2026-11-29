@@ -9,10 +9,9 @@ import android.os.PowerManager
 import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.TrackPoint
+import dev.lhpalma.walkerias.domain.rail.Rail
 import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.location.TrackingService
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -22,6 +21,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Um buraco no GPS: muito tempo sem ponto, mas você se deslocou nesse meio-tempo. */
 data class GpsGap(val fromMillis: Long, val toMillis: Long, val distM: Double) {
@@ -36,7 +37,7 @@ object GpsGaps {
      */
     fun of(points: List<TrackPoint>, minGapMs: Long = 5 * 60_000L, minDistM: Double = 250.0): List<GpsGap> =
         points.sortedBy { it.timestamp }.zipWithNext().mapNotNull { (a, b) ->
-            val d = dev.lhpalma.walkerias.domain.rail.Rail.distM(a.lat, a.lon, b.lat, b.lon)
+            val d = Rail.distM(a.lat, a.lon, b.lat, b.lon)
             if (b.timestamp - a.timestamp >= minGapMs && d >= minDistM) GpsGap(a.timestamp, b.timestamp, d) else null
         }
 }

@@ -1,5 +1,6 @@
 package dev.lhpalma.walkerias.map
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
@@ -19,7 +20,7 @@ class ExploreFogTest {
     private val open = ExploreGrid.of(lat, lon)
     private val r = ExploreGrid.rowOf(open); private val c = ExploreGrid.colOf(open)
 
-    private fun ExploreLayers.FogImage.alpha(img: android.graphics.Bitmap, rr: Int, cc: Int) =
+    private fun ExploreLayers.FogImage.alpha(img: Bitmap, rr: Int, cc: Int) =
         Color.alpha(img.getPixel(cc - area.c0, area.r1 - rr))
 
     @Test

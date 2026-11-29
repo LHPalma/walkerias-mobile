@@ -1,11 +1,12 @@
 package dev.lhpalma.walkerias.domain.hotspots
 
 import dev.lhpalma.walkerias.domain.regions.Geo
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 class CheckInTest {
     private val masp = Hotspot("w1", "MASP", HotspotKind.MUSEU, -23.5614, -46.6559, wikidata = "Q82941")
@@ -56,4 +57,4 @@ class CheckInTest {
 }
 
 private fun assertEquals(expected: Int, actual: Int, tol: Int) =
-    assertTrue("esperado $expected±$tol, veio $actual", kotlin.math.abs(expected - actual) <= tol)
+    assertTrue("esperado $expected±$tol, veio $actual", abs(expected - actual) <= tol)

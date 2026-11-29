@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -97,7 +98,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setExplore3d(value: Boolean) = edit { it[Keys.explore3d] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
 
-    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+    private suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }
     }
 

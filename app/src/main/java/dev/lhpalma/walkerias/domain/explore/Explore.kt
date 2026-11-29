@@ -1,12 +1,13 @@
 package dev.lhpalma.walkerias.domain.explore
 
-import dev.lhpalma.walkerias.domain.regions.GeoPoint
-
 import dev.lhpalma.walkerias.data.ActivitySegment
 import dev.lhpalma.walkerias.data.TrackPoint
 import dev.lhpalma.walkerias.domain.Modes
 import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.domain.regions.District
+import dev.lhpalma.walkerias.domain.regions.DistrictIndex
 import dev.lhpalma.walkerias.domain.regions.Geo
+import dev.lhpalma.walkerias.domain.regions.GeoPoint
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -182,7 +183,7 @@ object VisitRules {
 
 /** Um bairro com o progresso calculado, para a tela. */
 data class ExploreDistrict(
-    val district: dev.lhpalma.walkerias.domain.regions.District,
+    val district: District,
     val state: DistrictState,
     val pct: Int,
     val level: DistrictLevel,
@@ -201,7 +202,7 @@ data class ExploreSummary(
         val EMPTY = ExploreSummary("", emptyList(), 0, 0, 0.0, 0.0)
 
         fun of(
-            index: dev.lhpalma.walkerias.domain.regions.DistrictIndex,
+            index: DistrictIndex,
             counts: Map<Long, Pair<Int, Int>>,
             visits: Map<Long, Pair<Boolean, Boolean>>,
             totalCells: Int,

@@ -3,10 +3,12 @@ package dev.lhpalma.walkerias
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import dev.lhpalma.walkerias.data.ExploreRepository
 import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.SettingsRepository
 import dev.lhpalma.walkerias.data.TrackDatabase
+import dev.lhpalma.walkerias.diag.Diagnostics
 import dev.lhpalma.walkerias.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +25,7 @@ class WalkeriasApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        dev.lhpalma.walkerias.diag.Diagnostics.installCrashHandler(this)
+        Diagnostics.installCrashHandler(this)
         MapLibre.getInstance(this)
         createChannels()
         WidgetUpdater.schedulePeriodic(this)
@@ -52,4 +54,4 @@ class WalkeriasApp : Application() {
     }
 }
 
-val android.content.Context.app: WalkeriasApp get() = applicationContext as WalkeriasApp
+val Context.app: WalkeriasApp get() = applicationContext as WalkeriasApp

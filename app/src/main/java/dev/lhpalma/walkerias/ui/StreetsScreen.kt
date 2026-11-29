@@ -51,9 +51,13 @@ import dev.lhpalma.walkerias.domain.streets.StreetProgressView
 import dev.lhpalma.walkerias.domain.streets.StreetRules
 import dev.lhpalma.walkerias.domain.streets.StreetState
 import dev.lhpalma.walkerias.domain.streets.StreetsSummary
+import dev.lhpalma.walkerias.map.HereLayer
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.StreetsLayers
 import dev.lhpalma.walkerias.ui.theme.Walkerias
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
@@ -63,7 +67,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import java.util.Locale
 
 private val Yellow = Color(0xFFF2C94C)
 
@@ -384,7 +387,7 @@ private fun StreetsMap(
     // "você está aqui"
     LaunchedEffect(style, here) {
         val s = style ?: return@LaunchedEffect
-        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+        HereLayer.update(s, here)
     }
 
     LaunchedEffect(map, threeD) {
@@ -402,7 +405,7 @@ private fun StreetsMap(
         // ficam embaixo do véu escuro e as ruas por cima deles, para nenhuma rua sumir atrás de um prédio.
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
             StreetsLayers.install(s)
-            dev.lhpalma.walkerias.map.HereLayer.install(s)
+            HereLayer.install(s)
             style = s
             m.triggerRepaint()
         }
@@ -450,11 +453,11 @@ private fun nearestStreet(views: List<StreetProgressView>, lat: Double, lon: Dou
 }
 
 private fun segDist(lat: Double, lon: Double, la: Double, lo: Double, lb: Double, ob: Double): Double {
-    val kx = 111_320.0 * kotlin.math.cos(Math.toRadians(lat)); val ky = 110_574.0
+    val kx = 111_320.0 * cos(Math.toRadians(lat)); val ky = 110_574.0
     val px = lon * kx; val py = lat * ky
     val ax = lo * kx; val ay = la * ky; val bx = ob * kx; val by = lb * ky
     val dx = bx - ax; val dy = by - ay
     val len2 = dx * dx + dy * dy
     val t = if (len2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / len2).coerceIn(0.0, 1.0)
-    return kotlin.math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+    return hypot(px - (ax + t * dx), py - (ay + t * dy))
 }

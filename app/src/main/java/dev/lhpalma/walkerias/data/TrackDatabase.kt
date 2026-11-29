@@ -11,6 +11,11 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import dev.lhpalma.walkerias.data.hotspots.HotspotCheckIn
+import dev.lhpalma.walkerias.data.hotspots.HotspotDao
+import dev.lhpalma.walkerias.data.rail.RailDao
+import dev.lhpalma.walkerias.data.rail.RailHopDone
+import dev.lhpalma.walkerias.data.rail.RailStationVisit
 import kotlinx.coroutines.flow.Flow
 
 /** De onde veio o ponto. A v2 vai gravar "google" ao importar o Timeline. */
@@ -77,8 +82,8 @@ interface TrackDao {
 }
 
 @Database(
-    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, dev.lhpalma.walkerias.data.hotspots.HotspotCheckIn::class,
-        dev.lhpalma.walkerias.data.rail.RailStationVisit::class, dev.lhpalma.walkerias.data.rail.RailHopDone::class],
+    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, HotspotCheckIn::class,
+        RailStationVisit::class, RailHopDone::class],
     version = 7,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
@@ -93,8 +98,8 @@ abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun timelineDao(): TimelineDao
     abstract fun exploreDao(): ExploreDao
-    abstract fun hotspotDao(): dev.lhpalma.walkerias.data.hotspots.HotspotDao
-    abstract fun railDao(): dev.lhpalma.walkerias.data.rail.RailDao
+    abstract fun hotspotDao(): HotspotDao
+    abstract fun railDao(): RailDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null

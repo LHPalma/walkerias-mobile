@@ -1,24 +1,9 @@
 package dev.lhpalma.walkerias.ui
 
-import dev.lhpalma.walkerias.domain.explore.ExploreGrid
-import dev.lhpalma.walkerias.domain.streets.StreetsSummary
-import dev.lhpalma.walkerias.domain.hotspots.HotspotRules
-import dev.lhpalma.walkerias.domain.hotspots.HotspotView
-import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
-
-import dev.lhpalma.walkerias.data.Effects
-
-import dev.lhpalma.walkerias.data.Effect
-
-import androidx.compose.runtime.saveable.rememberSaveable
-
-import org.maplibre.android.maps.MapLibreMapOptions
-
-import android.view.View
-
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,16 +48,29 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.lhpalma.walkerias.data.Effect
+import dev.lhpalma.walkerias.data.Effects
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.explore.DistrictLevel
 import dev.lhpalma.walkerias.domain.explore.DistrictState
 import dev.lhpalma.walkerias.domain.explore.ExploreDistrict
+import dev.lhpalma.walkerias.domain.explore.ExploreGrid
 import dev.lhpalma.walkerias.domain.explore.ExploreSummary
 import dev.lhpalma.walkerias.domain.explore.VisitRules
+import dev.lhpalma.walkerias.domain.hotspots.HotspotRules
+import dev.lhpalma.walkerias.domain.hotspots.HotspotView
+import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
+import dev.lhpalma.walkerias.domain.rail.RailSummary
+import dev.lhpalma.walkerias.domain.streets.StreetsSummary
 import dev.lhpalma.walkerias.map.ExploreLayers
+import dev.lhpalma.walkerias.map.HereLayer
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.ui.theme.Walkerias
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -79,9 +78,9 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import java.util.Locale
 
 private val Yellow = Color(0xFFF2C94C)
 
@@ -103,7 +102,7 @@ fun ExploreScreen(
     checkIn: CheckInState = CheckInState(),
     onCheckIn: (String) -> Unit = {},
     onToggle3d: () -> Unit = {},
-    rail: dev.lhpalma.walkerias.domain.rail.RailSummary = dev.lhpalma.walkerias.domain.rail.RailSummary.EMPTY,
+    rail: RailSummary = RailSummary.EMPTY,
 ) {
     // onde você está agora (GPS a cada 15 s); sem fix ainda, o último ponto gravado
     val live = rememberHere(active = true)
@@ -242,11 +241,11 @@ private fun HotspotCard(
                 contentAlignment = Alignment.Center,
             ) { Text("X", style = Walkerias.pixel.copy(color = Walkerias.TextSoft)) }
         }
-        val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy") }
+        val fmt = remember { DateTimeFormatter.ofPattern("dd/MM/yy") }
         Text(
             buildString {
                 append(if (v.checkIns == 0) "Nenhum check-in ainda" else "${v.checkIns} check-in" + (if (v.checkIns > 1) "s" else ""))
-                v.lastMillis?.let { append(" · último em " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(fmt)) }
+                v.lastMillis?.let { append(" · último em " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(fmt)) }
                 here?.let { append(" · ~" + distText(HotspotRules.distM(h, it.latitude, it.longitude)) + " do último ponto gravado") }
             },
             style = Walkerias.small,
@@ -516,7 +515,7 @@ private fun ExploreMap(
     // "você está aqui"
     LaunchedEffect(style, here) {
         val s = style ?: return@LaunchedEffect
-        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+        HereLayer.update(s, here)
     }
 
     LaunchedEffect(map, threeD) {
@@ -538,7 +537,7 @@ private fun ExploreMap(
         // 3D: prédios em qualquer zoom de cidade; a névoa fica por cima deles e só a parte liberada aparece
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames))) { s ->
             ExploreLayers.install(s, density, start)
-            dev.lhpalma.walkerias.map.HereLayer.install(s)
+            HereLayer.install(s)
             fog = null
             style = s
             m.triggerRepaint()

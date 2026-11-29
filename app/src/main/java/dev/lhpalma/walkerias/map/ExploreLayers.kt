@@ -7,24 +7,26 @@ import android.graphics.Paint
 import android.graphics.Path
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
 import dev.lhpalma.walkerias.domain.regions.District
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.random.Random
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.stop
 import org.maplibre.android.style.expressions.Expression.zoom
-import org.maplibre.android.style.expressions.Expression.linear
-import org.maplibre.android.style.expressions.Expression.interpolate
-import org.maplibre.android.style.layers.PropertyFactory.textOpacity
-import org.maplibre.android.style.layers.PropertyFactory.textOptional
-import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
@@ -41,6 +43,8 @@ import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textJustify
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textOpacity
+import org.maplibre.android.style.layers.PropertyFactory.textOptional
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
@@ -50,8 +54,6 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
-import kotlin.math.floor
-import kotlin.random.Random
 
 /**
  * Camadas do mapa de REGIÕES: névoa pixelada (uma imagem, um pixel por quadrado de ~40 m,
@@ -206,7 +208,7 @@ object ExploreLayers {
             for (dy in -2..2) for (dx in -2..2) {
                 val y = gy + dy; val x = gx + dx
                 if (y < 0 || y >= gh || x < 0 || x >= gw) continue
-                val k = maxOf(kotlin.math.abs(dy), kotlin.math.abs(dx)).toByte()
+                val k = maxOf(abs(dy), abs(dx)).toByte()
                 if (dist[y * gw + x] > k) dist[y * gw + x] = k
             }
         }
@@ -263,7 +265,7 @@ object ExploreLayers {
 
     /** Fase [phase] (0..1, em volta) da troca entre as duas camadas de nuvem. */
     fun animateClouds(style: Style, phase: Double) {
-        val a = (0.5 + 0.5 * kotlin.math.sin(phase * 2 * Math.PI)).toFloat()
+        val a = (0.5 + 0.5 * sin(phase * 2 * Math.PI)).toFloat()
         style.getLayer(SRC_CLOUD_A)?.setProperties(rasterOpacity(a))
         style.getLayer(SRC_CLOUD_B)?.setProperties(rasterOpacity(1f - a))
     }

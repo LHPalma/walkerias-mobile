@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -54,9 +55,13 @@ import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.rail.RailLine
 import dev.lhpalma.walkerias.domain.rail.RailSummary
 import dev.lhpalma.walkerias.domain.rail.StationState
+import dev.lhpalma.walkerias.map.HereLayer
 import dev.lhpalma.walkerias.map.LinesLayers
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.ui.theme.Walkerias
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
@@ -67,9 +72,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 private fun lineColor(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
 
@@ -290,7 +292,7 @@ private fun StationKey(text: String, state: StationState) {
                 StationState.PASSED -> drawRect(Walkerias.Text, Offset(0f, w / 2), Size(w, w / 2))
                 else -> Unit
             }
-            drawRect(Walkerias.Text, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w / 6))
+            drawRect(Walkerias.Text, style = Stroke(width = w / 6))
         }
         Text(text, style = Walkerias.label.copy(fontSize = 8.sp, color = Walkerias.TextSoft))
     }
@@ -422,7 +424,7 @@ private fun LinesMap(
     // "você está aqui"
     LaunchedEffect(style, here) {
         val s = style ?: return@LaunchedEffect
-        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+        HereLayer.update(s, here)
     }
 
     LaunchedEffect(map, threeD) {
@@ -438,7 +440,7 @@ private fun LinesMap(
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
             LinesLayers.install(s, density)
-            dev.lhpalma.walkerias.map.HereLayer.install(s)
+            HereLayer.install(s)
             style = s
             m.triggerRepaint()
         }

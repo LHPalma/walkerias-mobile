@@ -3,6 +3,7 @@ package dev.lhpalma.walkerias.data
 import android.content.Context
 import androidx.room.withTransaction
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.data.streets.StreetRepository
 import dev.lhpalma.walkerias.domain.explore.DayExploration
@@ -48,7 +49,7 @@ object ExploreRepository {
         val ex = dayOf(db, day, vehicles) ?: return null
         val points = ex.presence.ifEmpty { return null }
         StreetRepository.applyDay(db, ex.walk)
-        dev.lhpalma.walkerias.data.rail.RailRepository.applyDay(db, day)
+        RailRepository.applyDay(db, day)
 
         val existing = dao.cellIds().toHashSet()
         val fresh = ex.cells.filterKeys { it !in existing }
@@ -112,7 +113,7 @@ object ExploreRepository {
     suspend fun processDay(context: Context, day: Long) {
         val index = RegionRepository.load(context)
         StreetRepository.load(context, index)
-        dev.lhpalma.walkerias.data.rail.RailRepository.load(context)
+        RailRepository.load(context)
         val s = context.app.settings.current()
         processDay(context.app.database, index, day, s.vehiclesDiscover)?.let {
             RegionRepository.request(context, it.lat, it.lon, s.regionsWifiOnly)
@@ -122,7 +123,7 @@ object ExploreRepository {
 
     suspend fun rebuild(db: TrackDatabase, context: Context, index: DistrictIndex) {
         StreetRepository.load(context, index)
-        dev.lhpalma.walkerias.data.rail.RailRepository.load(context)
+        RailRepository.load(context)
         val s = context.app.settings.current()
         rebuild(db, index, s.vehiclesDiscover).firstOrNull()?.let { RegionRepository.request(context, it.lat, it.lon, s.regionsWifiOnly) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -140,6 +141,6 @@ object ExploreRepository {
             StreetRepository.load(context, index)
         }
         StreetRepository.requestIfMissing(context, s.regionsWifiOnly)
-        dev.lhpalma.walkerias.data.rail.RailRepository.ensureFresh(context)
+        RailRepository.ensureFresh(context)
     }
 }

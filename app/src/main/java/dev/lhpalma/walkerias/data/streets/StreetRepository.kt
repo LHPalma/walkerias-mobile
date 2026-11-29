@@ -2,6 +2,7 @@ package dev.lhpalma.walkerias.data.streets
 
 import android.content.Context
 import androidx.room.withTransaction
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -21,6 +22,12 @@ import dev.lhpalma.walkerias.domain.regions.DistrictIndex
 import dev.lhpalma.walkerias.domain.regions.GeoPoint
 import dev.lhpalma.walkerias.domain.streets.StreetMatcher
 import dev.lhpalma.walkerias.domain.streets.StreetSet
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.Duration
+import java.util.BitSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,11 +35,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
-import java.util.BitSet
 
 /**
  * Ruas por bairro. Não vêm no APK: o app baixa do OpenStreetMap as ruas de cada bairro onde
@@ -118,7 +120,7 @@ object StreetRepository {
         }
         val req = OneTimeWorkRequestBuilder<StreetDownloadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
-            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, java.time.Duration.ofMinutes(2))
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofMinutes(2))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork("streets", if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, req)
         _status.value = "Faltam as ruas de ${miss.size} bairro(s)" + if (wifiOnly) "; baixo quando houver Wi-Fi." else "; baixando…"
@@ -193,7 +195,7 @@ class StreetDownloadWorker(context: Context, params: WorkerParameters) : Corouti
             val wifi = ctx.app.settings.current().regionsWifiOnly
             val req = OneTimeWorkRequestBuilder<StreetDownloadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
-                .setInitialDelay(java.time.Duration.ofSeconds(30))
+                .setInitialDelay(Duration.ofSeconds(30))
                 .build()
             WorkManager.getInstance(ctx).enqueueUniqueWork("streets", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
         }

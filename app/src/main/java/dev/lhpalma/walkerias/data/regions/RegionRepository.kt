@@ -12,16 +12,19 @@ import androidx.work.workDataOf
 import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.Overpass
+import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.domain.regions.DistrictIndex
 import dev.lhpalma.walkerias.domain.regions.DistrictSet
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * Bairros por cidade. São Paulo vem embutido no APK (funciona desde a primeira abertura);
@@ -68,7 +71,7 @@ object RegionRepository {
      */
     fun request(context: Context, lat: Double, lon: Double, wifiOnly: Boolean, force: Boolean = false) {
         if (!force && _index.value.find(lat, lon) != null) return
-        val key = "%.1f,%.1f".format(java.util.Locale.ROOT, lat, lon)
+        val key = "%.1f,%.1f".format(Locale.ROOT, lat, lon)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!force && System.currentTimeMillis() - prefs.getLong("tried:$key", 0) < RETRY_MS) return
         prefs.edit().putLong("tried:$key", System.currentTimeMillis()).apply()
@@ -82,7 +85,7 @@ object RegionRepository {
 
     /** Baixa e grava. Devolve a cidade, ou null se o lugar não tem bairros no OSM. */
     suspend fun download(context: Context, lat: Double, lon: Double): DistrictSet? = withContext(Dispatchers.IO) {
-        val text = dev.lhpalma.walkerias.data.Overpass.query(OverpassDistricts.query(lat, lon))
+        val text = Overpass.query(OverpassDistricts.query(lat, lon))
         val set = OverpassDistricts.parse(text) ?: return@withContext null
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         File(dir, "${set.osmAreaId}.json").writeText(RegionCodec.encode(set))
@@ -110,7 +113,7 @@ class RegionDownloadWorker(context: Context, params: WorkerParameters) : Corouti
             }
             Result.success()
         } catch (e: Exception) {
-            RegionRepository.setStatus("Não consegui baixar os bairros (${(e as? dev.lhpalma.walkerias.data.OverpassException)?.reason ?: e.message ?: e.javaClass.simpleName}). Tento de novo mais tarde.")
+            RegionRepository.setStatus("Não consegui baixar os bairros (${(e as? OverpassException)?.reason ?: e.message ?: e.javaClass.simpleName}). Tento de novo mais tarde.")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }

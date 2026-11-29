@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.domain
 
 import dev.lhpalma.walkerias.data.TrackPoint
+import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -103,7 +104,7 @@ object StatsCalculator {
 }
 
 object Format {
-    fun km(meters: Double): String = String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f", meters / 1000)
+    fun km(meters: Double): String = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", meters / 1000)
 
     fun duration(millis: Long): String {
         val totalMin = millis / 60_000

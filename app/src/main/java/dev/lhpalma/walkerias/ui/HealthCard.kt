@@ -1,5 +1,6 @@
 package dev.lhpalma.walkerias.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -76,7 +77,7 @@ fun HealthCard(h: TrackingHealth, trackingOn: Boolean, modifier: Modifier = Modi
     }
 }
 
-fun openAppSettings(context: android.content.Context) {
+fun openAppSettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

@@ -1,5 +1,7 @@
 package dev.lhpalma.walkerias.map
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lhpalma.walkerias.data.MapMode
 import org.json.JSONObject
@@ -36,7 +38,7 @@ class MapStyleTest {
 
     @Test
     fun fonteDasRuasEstaNosAssets() {
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
         val fonts = layers(MapStyle.json(MapMode.AUTO, 15, true))
             .filter { it.getString("type") == "symbol" }
             .flatMap { l -> l.getJSONObject("layout").getJSONArray("text-font").let { a -> (0 until a.length()).map { a.getString(it) } } }
