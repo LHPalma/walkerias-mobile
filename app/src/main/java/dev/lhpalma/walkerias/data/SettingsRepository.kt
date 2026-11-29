@@ -41,6 +41,8 @@ data class Settings(
     val widgetSameMode: Boolean = true,
     /** Nome das ruas no mapa do app. */
     val streetNames: Boolean = true,
+    /** Mapa de REGIÕES inclinado, com prédios (estilo cutscene do Watch Dogs). */
+    val explore3d: Boolean = true,
     val intervalSeconds: Int = 60,
     val onlyWhenMoving: Boolean = true,
     val trackingEnabled: Boolean = false,
@@ -71,6 +73,7 @@ class SettingsRepository(private val context: Context) {
         val onlyMoving = booleanPreferencesKey("only_moving")
         val tracking = booleanPreferencesKey("tracking_enabled")
         val streetNames = booleanPreferencesKey("street_names")
+        val explore3d = booleanPreferencesKey("explore_3d")
         val vehiclesDiscover = booleanPreferencesKey("vehicles_discover")
         val regionsWifiOnly = booleanPreferencesKey("regions_wifi_only")
         val effectsMode = stringPreferencesKey("effects_mode")
@@ -91,6 +94,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setEffectsMode(mode: EffectsMode) = edit { it[Keys.effectsMode] = mode.name }
     suspend fun setEffect(e: Effect, on: Boolean) = edit { it[Keys.effect(e)] = on }
     suspend fun setStreetNames(value: Boolean) = edit { it[Keys.streetNames] = value }
+    suspend fun setExplore3d(value: Boolean) = edit { it[Keys.explore3d] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
@@ -105,6 +109,7 @@ class SettingsRepository(private val context: Context) {
         onlyWhenMoving = this[Keys.onlyMoving] ?: true,
         trackingEnabled = this[Keys.tracking] ?: false,
         streetNames = this[Keys.streetNames] ?: true,
+        explore3d = this[Keys.explore3d] ?: true,
         vehiclesDiscover = this[Keys.vehiclesDiscover] ?: false,
         regionsWifiOnly = this[Keys.regionsWifiOnly] ?: true,
         effectsMode = this[Keys.effectsMode]?.let { runCatching { EffectsMode.valueOf(it) }.getOrNull() } ?: EffectsMode.BEAUTY,

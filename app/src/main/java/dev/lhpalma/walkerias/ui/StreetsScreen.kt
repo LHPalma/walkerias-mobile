@@ -367,11 +367,13 @@ private fun StreetsMap(
             else StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\nRUAS A BAIXAR", ExploreLayersYellow)
         }
         val prepared = withContext(Dispatchers.Default) { StreetsLayers.prepare(streets.views, shown.map { it.district }, labels) }
+        if (!s.isFullyLoaded) return@LaunchedEffect
         StreetsLayers.apply(s, prepared)
     }
 
     LaunchedEffect(style, selected) {
         val s = style ?: return@LaunchedEffect
+        if (!s.isFullyLoaded) return@LaunchedEffect
         StreetsLayers.select(s, selected)
     }
 }

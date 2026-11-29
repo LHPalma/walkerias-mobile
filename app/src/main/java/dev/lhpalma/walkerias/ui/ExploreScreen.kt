@@ -102,6 +102,7 @@ fun ExploreScreen(
     hotspots: HotspotsSummary = HotspotsSummary.EMPTY,
     checkIn: CheckInState = CheckInState(),
     onCheckIn: (String) -> Unit = {},
+    onToggle3d: () -> Unit = {},
 ) {
     var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = summary.districts.firstOrNull { it.district.id == selectedId }
@@ -128,6 +129,7 @@ fun ExploreScreen(
             ExploreMap(
                 summary = summary, cells = cells, selected = selected, streetNames = settings.streetNames,
                 autoZoom = settings.autoZoom, here = here, effects = settings.effects, hotspots = shownHotspots,
+                threeD = settings.explore3d, onToggle3d = onToggle3d,
                 onSelect = { selectedId = it; hotspotId = null },
                 onSelectHotspot = { hotspotId = it; selectedId = null },
                 modifier = Modifier.fillMaxSize(),
@@ -361,6 +363,8 @@ private fun ExploreMap(
     here: LatLng?,
     effects: Effects,
     hotspots: List<HotspotView>,
+    threeD: Boolean,
+    onToggle3d: () -> Unit,
     onSelect: (Long?) -> Unit,
     onSelectHotspot: (String) -> Unit,
     modifier: Modifier,
@@ -427,12 +431,13 @@ private fun ExploreMap(
                     m.uiSettings.isLogoEnabled = false
                     m.uiSettings.isCompassEnabled = false
                     m.uiSettings.isRotateGesturesEnabled = false
-                    m.uiSettings.isTiltGesturesEnabled = false
+                    m.uiSettings.isTiltGesturesEnabled = threeD
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
                     // Mais longe que isso a névoa não cabe numa imagem só.
-                    m.setMinZoomPreference(12.0)
+                    m.setMinZoomPreference(if (threeD) MIN_ZOOM_3D else 12.0)
+                    m.setMaxPitchPreference(MAX_TILT)
                     m.setMaxZoomPreference(18.0)
-                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(14.0).build()
+                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(if (threeD) 15.0 else 14.0).tilt(if (threeD) TILT else 0.0).build()
                     fun checkFog() {
                         val area = fog
                         if (area != null && ExploreLayers.covers(area, m.projection.visibleRegion.latLngBounds)) return
@@ -456,17 +461,45 @@ private fun ExploreMap(
             }
         }, modifier = Modifier.fillMaxSize())
 
-        if (here != null) {
-            RecenterButton(active = false, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)) {
-                map?.go(CameraUpdateFactory.newLatLngZoom(here, 15.5), animateCamera)
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
+        ) {
+            // 3D inclinado (cutscene) ou 2D chapado, como no mapa do HOJE
+            Box(
+                Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
+                    .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (threeD) "2D" else "3D", style = Walkerias.pixel.copy(fontSize = 12.sp)) }
+            if (here != null) {
+                RecenterButton(active = false) {
+                    map?.go(CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder().target(here).zoom(if (threeD) 16.0 else 15.5).tilt(if (threeD) TILT else 0.0).build()
+                    ), animateCamera)
+                }
             }
         }
     }
 
-    LaunchedEffect(map, streetNames, autoZoom) {
+    // Liga/desliga o 3D sem recriar o mapa: inclina a câmera e troca o estilo (prédios).
+    LaunchedEffect(map, threeD) {
+        val m = map ?: return@LaunchedEffect
+        m.uiSettings.isTiltGesturesEnabled = threeD
+        m.setMinZoomPreference(if (threeD) MIN_ZOOM_3D else 12.0)
+        val cam = m.cameraPosition
+        val want = if (threeD) TILT else 0.0
+        if (cam.tilt != want) {
+            m.go(CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder(cam).tilt(want).zoom(if (threeD) maxOf(cam.zoom, MIN_ZOOM_3D) else cam.zoom).build()
+            ), animateCamera)
+        }
+    }
+
+    LaunchedEffect(map, streetNames, autoZoom, threeD) {
         val m = map ?: return@LaunchedEffect
         style = null
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(MapMode.ONLY_2D, autoZoom, streetNames))) { s ->
+        // 3D: prédios em qualquer zoom de cidade; a névoa fica por cima deles e só a parte liberada aparece
+        m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames))) { s ->
             ExploreLayers.install(s, density, start)
             fog = null
             style = s
@@ -483,6 +516,8 @@ private fun ExploreMap(
         val s = style ?: return@LaunchedEffect
         val (r, c) = fogCenter ?: return@LaunchedEffect
         val img = withContext(Dispatchers.Default) { ExploreLayers.computeFog(r, c, cells, detail, animated) }
+        // trocar 2D/3D recarrega o estilo: o antigo não pode mais ser usado (crasha)
+        if (!s.isFullyLoaded) return@LaunchedEffect
         fog = ExploreLayers.applyFog(s, img)
     }
 
@@ -492,6 +527,7 @@ private fun ExploreMap(
         if (!animated) return@LaunchedEffect
         val t0 = System.nanoTime()
         while (true) {
+            if (!s.isFullyLoaded) break
             ExploreLayers.animateClouds(s, ((System.nanoTime() - t0) / 1e9 / 7.0) % 1.0)
             delay(80)
         }
@@ -507,12 +543,14 @@ private fun ExploreMap(
                 DistrictState.NOT_VISITED -> ExploreLayers.Label(d.district, "${d.district.name.uppercase()}\nNÃO VISITADO", "explore-dia-empty", ExploreLayers.YELLOW, 2)
             }
         }
+        if (!s.isFullyLoaded) return@LaunchedEffect
         ExploreLayers.updateDistricts(s, summary.districts.map { it.district }, labels, selected?.district)
     }
 
     // Hotspots dos bairros abertos.
     LaunchedEffect(style, hotspots) {
         val s = style ?: return@LaunchedEffect
+        if (!s.isFullyLoaded) return@LaunchedEffect
         ExploreLayers.updateHotspots(s, hotspots.map { v ->
             ExploreLayers.HotspotMark(v.hotspot.id, v.hotspot.name, v.hotspot.lat, v.hotspot.lon, v.checked, v.hotspot.major)
         })
@@ -521,15 +559,23 @@ private fun ExploreMap(
     // Pontos andando a esmo dentro da névoa (na parte que está na tela).
     LaunchedEffect(style, fog, cameraTick, dots) {
         val s = style ?: return@LaunchedEffect
+        if (!s.isFullyLoaded) return@LaunchedEffect
         if (!dots) { ExploreLayers.clearDots(s); return@LaunchedEffect }
         val area = fog ?: return@LaunchedEffect
         val bounds = map?.projection?.visibleRegion?.latLngBounds ?: return@LaunchedEffect
         val walkers = ExploreLayers.spawn(area, bounds, 60)
         while (true) {
+            if (!s.isFullyLoaded) break
             ExploreLayers.step(s, area, walkers)
             delay(280)
         }
     }
 }
+
+/** Inclinação do 3D (cutscene). */
+private const val TILT = 55.0
+private const val MAX_TILT = 60.0
+/** No 3D o horizonte vai longe: zoom mínimo maior para a névoa (25 km) cobrir a tela toda. */
+private const val MIN_ZOOM_3D = 13.5
 
 private fun snap(v: Int) = Math.floorDiv(v, 32) * 32 + 16

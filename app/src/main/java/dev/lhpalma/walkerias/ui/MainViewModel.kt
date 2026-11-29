@@ -234,6 +234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setRegionsWifiOnly(v: Boolean) = viewModelScope.launch { repo.setRegionsWifiOnly(v) }
+    fun setExplore3d(v: Boolean) = viewModelScope.launch { repo.setExplore3d(v) }
     fun setEffectsMode(m: dev.lhpalma.walkerias.data.EffectsMode) = viewModelScope.launch { repo.setEffectsMode(m) }
     fun setEffect(e: dev.lhpalma.walkerias.data.Effect, on: Boolean) = viewModelScope.launch { repo.setEffect(e, on) }
 

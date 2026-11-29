@@ -99,6 +99,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
                     streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { vm.downloadStreets() },
                     hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = vm::checkIn,
+                    onToggle3d = { vm.setExplore3d(!settings.explore3d) },
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,
