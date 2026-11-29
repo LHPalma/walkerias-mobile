@@ -206,3 +206,17 @@ class MigrationV5Test {
         db.close()
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+class MigrationV6Test {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), TrackDatabase::class.java)
+
+    @Test
+    fun v5ParaV6CriaOsCheckIns() {
+        helper.createDatabase("mig6", 5).close()
+        val db = helper.runMigrationsAndValidate("mig6", 6, true)
+        db.query("SELECT COUNT(*) FROM hotspot_checkins").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.close()
+    }
+}

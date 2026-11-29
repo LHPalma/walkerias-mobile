@@ -180,6 +180,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val streetStatus: StateFlow<String?> = dev.lhpalma.walkerias.data.streets.StreetRepository.status
 
+    // ---------- Hotspots ----------
+    private val hotspotDao = ctx.app.database.hotspotDao()
+
+    val hotspotsSummary: StateFlow<dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary> = combine(
+        dev.lhpalma.walkerias.data.hotspots.HotspotRepository.points, RegionRepository.index, hotspotDao.observeCounts(),
+    ) { points, index, counts ->
+        dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary.of(
+            points, { h -> index.find(h.lat, h.lon)?.id ?: 0L }, counts.associate { it.hotspot to (it.total to it.lastMillis) },
+        )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary.EMPTY)
+
+    val checkIn = MutableStateFlow(CheckInState())
+
+    /** Check-in com a posição de agora. */
+    fun checkIn(id: String) = viewModelScope.launch {
+        val h = dev.lhpalma.walkerias.data.hotspots.HotspotRepository.points.value.firstOrNull { it.id == id } ?: return@launch
+        checkIn.value = CheckInState(id, busy = true)
+        val r = dev.lhpalma.walkerias.data.hotspots.HotspotRepository.checkIn(ctx, hotspotDao, h)
+        checkIn.value = CheckInState(id, busy = false, message = checkInText(r), ok = r == dev.lhpalma.walkerias.domain.hotspots.CheckInResult.Done)
+    }
+
+    private fun checkInText(r: dev.lhpalma.walkerias.domain.hotspots.CheckInResult) = when (r) {
+        dev.lhpalma.walkerias.domain.hotspots.CheckInResult.Done -> "Check-in feito."
+        dev.lhpalma.walkerias.domain.hotspots.CheckInResult.AlreadyToday -> "Você já fez check-in aqui hoje. Volte amanhã."
+        is dev.lhpalma.walkerias.domain.hotspots.CheckInResult.TooFar ->
+            "Você está a ${if (r.distM < 1000) "${r.distM} m" else "%.1f km".format(java.util.Locale.forLanguageTag("pt-BR"), r.distM / 1000.0)}. Chegue a ${r.reachM} m do lugar."
+        is dev.lhpalma.walkerias.domain.hotspots.CheckInResult.BadFix -> "GPS impreciso agora (±${r.accuracyM} m). Tente de novo em céu aberto."
+        dev.lhpalma.walkerias.domain.hotspots.CheckInResult.NoLocation -> "Não consegui sua posição. A localização do celular está ligada?"
+        dev.lhpalma.walkerias.domain.hotspots.CheckInResult.NoPermission -> "Sem permissão de localização precisa. Libere nos ajustes do Android."
+    }
+
     /** Mapa de ruas / Ajustes: baixa já as ruas dos bairros onde você andou. */
     fun downloadStreets() = viewModelScope.launch {
         dev.lhpalma.walkerias.data.streets.StreetRepository.requestIfMissing(ctx, settings.value.regionsWifiOnly, force = true)
@@ -191,6 +223,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             dev.lhpalma.walkerias.data.streets.StreetRepository.load(ctx, RegionRepository.load(ctx))
+            dev.lhpalma.walkerias.data.hotspots.HotspotRepository.load(ctx)
             dao.latest()?.let { lastPoint.value = org.maplibre.android.geometry.LatLng(it.lat, it.lon) }
         }
     }
@@ -290,6 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         exploreDao.clearCells()
         exploreDao.clearVisits()
         exploreDao.clearAllStreets()
+        hotspotDao.clear()
         WidgetUpdater.refreshNow(ctx)
     }
 

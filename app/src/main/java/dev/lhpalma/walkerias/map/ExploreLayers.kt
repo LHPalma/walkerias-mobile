@@ -12,6 +12,13 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.expressions.Expression.zoom
+import org.maplibre.android.style.expressions.Expression.linear
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.layers.PropertyFactory.textOpacity
+import org.maplibre.android.style.layers.PropertyFactory.textOptional
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
@@ -59,6 +66,9 @@ object ExploreLayers {
     private const val SRC_SEL = "explore-selected"
     private const val SRC_DOTS = "explore-dots"
     private const val SRC_LABELS = "explore-labels"
+    private const val SRC_HOTSPOTS = "explore-hotspots"
+    /** Camada dos hotspots (para achar o toque com queryRenderedFeatures). */
+    const val LAYER_HOTSPOTS = "explore-hotspots"
     /**
      * Lado da imagem de névoa, em quadrados (640 × 40 m ≈ 25 km). É sempre do mesmo tamanho,
      * centrada na câmera: cobre a tela inteira no zoom mínimo, então tirar e pôr zoom não
@@ -82,13 +92,21 @@ object ExploreLayers {
             style.addLayer(RasterLayer(src, src).withProperties(
                 rasterResampling(Property.RASTER_RESAMPLING_NEAREST), rasterOpacity(0f), rasterFadeDuration(0f)))
         }
-        listOf(SRC_LINES, SRC_SEL, SRC_DOTS, SRC_LABELS).forEach { style.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList()))) }
+        listOf(SRC_LINES, SRC_SEL, SRC_DOTS, SRC_LABELS, SRC_HOTSPOTS).forEach { style.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList()))) }
         style.addLayer(LineLayer("explore-lines", SRC_LINES).withProperties(
             lineColor("#EDEDED"), lineOpacity(0.35f), lineWidth(1f), lineDasharray(arrayOf(2f, 2f))))
         style.addLayer(LineLayer("explore-selected", SRC_SEL).withProperties(lineColor("#EDEDED"), lineWidth(2f)))
         style.addImage("explore-dot", square(3, Color.WHITE))
         style.addLayer(SymbolLayer("explore-dots", SRC_DOTS).withProperties(
             iconImage("explore-dot"), iconAllowOverlap(true), iconIgnorePlacement(true), iconOpacity(get("o"))))
+        style.addImage("hs-open", plaque((16 * density).toInt(), done = false))
+        style.addImage("hs-done", plaque((16 * density).toInt(), done = true))
+        style.addLayer(SymbolLayer(LAYER_HOTSPOTS, SRC_HOTSPOTS).withProperties(
+            iconImage(get("icon")), iconSize(get("z")), iconAllowOverlap(true), iconIgnorePlacement(true),
+            textField(get("t")), textFont(arrayOf(MapStyle.STREET_FONT)), textSize(9f),
+            textAnchor(Property.TEXT_ANCHOR_TOP), textOffset(arrayOf(0f, 1.2f)), textOptional(true),
+            textColor("#EDEDED"), textHaloColor("#0B0C0D"), textHaloWidth(1.4f),
+            textOpacity(interpolate(linear(), zoom(), stop(14.5, 0f), stop(15.5, 1f)))))
         style.addImage("explore-sq", square((8 * density).toInt(), Color.parseColor("#EDEDED")))
         style.addImage("explore-dia-empty", diamond((14 * density).toInt(), half = false))
         style.addImage("explore-dia-half", diamond((14 * density).toInt(), half = true))
@@ -102,6 +120,33 @@ object ExploreLayers {
 
     private fun quad(north: Double, south: Double, west: Double, east: Double) =
         LatLngQuad(LatLng(north, west), LatLng(north, east), LatLng(south, east), LatLng(south, west))
+
+    /** Placa quadrada com um ✓, como as do Watch Dogs. Feita: amarela cheia. */
+    private fun plaque(px: Int, done: Boolean): Bitmap {
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val y = Color.parseColor(YELLOW)
+        val stroke = maxOf(2f, px / 9f)
+        val box = Paint().apply { color = if (done) y else Color.parseColor("#0B0C0D"); style = Paint.Style.FILL }
+        c.drawRect(0f, 0f, px.toFloat(), px.toFloat(), box)
+        if (!done) c.drawRect(stroke / 2, stroke / 2, px - stroke / 2, px - stroke / 2, Paint().apply { color = y; style = Paint.Style.STROKE; strokeWidth = stroke })
+        val check = Path().apply { moveTo(px * 0.25f, px * 0.52f); lineTo(px * 0.43f, px * 0.70f); lineTo(px * 0.76f, px * 0.32f) }
+        c.drawPath(check, Paint().apply { color = if (done) Color.parseColor("#0B0C0D") else y; style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.SQUARE })
+        return b
+    }
+
+    /** Um hotspot no mapa. [major]: lugar com Wikidata (ícone maior). */
+    class HotspotMark(val id: String, val name: String, val lat: Double, val lon: Double, val done: Boolean, val major: Boolean)
+
+    fun updateHotspots(style: Style, marks: List<HotspotMark>) {
+        style.getSourceAs<GeoJsonSource>(SRC_HOTSPOTS)?.setGeoJson(FeatureCollection.fromFeatures(marks.map { m ->
+            Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
+                addStringProperty("id", m.id); addStringProperty("t", m.name.uppercase())
+                addStringProperty("icon", if (m.done) "hs-done" else "hs-open")
+                addNumberProperty("z", if (m.major) 1.0 else 0.72)
+            }
+        }))
+    }
 
     private fun square(px: Int, color: Int) = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 

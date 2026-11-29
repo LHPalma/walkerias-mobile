@@ -77,19 +77,21 @@ interface TrackDao {
 }
 
 @Database(
-    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class],
-    version = 5,
+    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, dev.lhpalma.walkerias.data.hotspots.HotspotCheckIn::class],
+    version = 6,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
     // v4: exploração (quadrados liberados e presença nos bairros).
     // v5: ruas andadas.
+    // v6: check-ins nos hotspots.
     // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun timelineDao(): TimelineDao
     abstract fun exploreDao(): ExploreDao
+    abstract fun hotspotDao(): dev.lhpalma.walkerias.data.hotspots.HotspotDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null

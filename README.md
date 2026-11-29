@@ -167,6 +167,17 @@ bairros cadastrados no OSM abre a névoa normalmente, só sem a contagem por bai
 Os arquivos ficam em `files/regions/<id-da-relação>.json`. O de SP foi gerado com o mesmo
 formato a partir do Overpass (limites simplificados a 5 m).
 
+**Hotspots.** No mapa de REGIÕES, os bairros visitados ou de passagem mostram placas ✓
+amarelas: lugares para fazer check-in, como o City Hotspots do Watch Dogs. O check-in é com
+toque: o app pega a posição na hora e vale a até 60 m do lugar (em parque ou estádio, em
+qualquer parte da área), um por dia em cada lugar. Placa cheia = já fez check-in.
+
+Por enquanto só São Paulo, num arquivo embutido (842 lugares) gerado do OpenStreetMap por
+`tools/hotspots/build.py`: tudo com Wikidata (museus, igrejas, teatros, parques, estádios…)
+mais os achados sem Wikidata (arte pública, monumentos, memoriais, mirantes). O código do
+Wikidata e o link da Wikipedia já ficam guardados para o texto de cada lugar, que vem depois.
+Outras cidades: issue #2.
+
 **Efeitos.** Ajustes › Efeitos tem três modos: PERFORMANCE (sem animações), BELEZA (tudo
 ligado, o padrão) e AVANÇADO, para ligar um por um: névoa animada, pontos na névoa, névoa
 detalhada (desligada vira um cinza liso) e câmera animada (vale também para o mapa do HOJE).

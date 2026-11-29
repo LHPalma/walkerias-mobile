@@ -2,6 +2,9 @@ package dev.lhpalma.walkerias.ui
 
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
 import dev.lhpalma.walkerias.domain.streets.StreetsSummary
+import dev.lhpalma.walkerias.domain.hotspots.HotspotRules
+import dev.lhpalma.walkerias.domain.hotspots.HotspotView
+import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
 
 import dev.lhpalma.walkerias.data.Effects
 
@@ -96,9 +99,17 @@ fun ExploreScreen(
     streets: StreetsSummary = StreetsSummary.EMPTY,
     streetStatus: String? = null,
     onDownloadStreets: () -> Unit = {},
+    hotspots: HotspotsSummary = HotspotsSummary.EMPTY,
+    checkIn: CheckInState = CheckInState(),
+    onCheckIn: (String) -> Unit = {},
 ) {
     var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = summary.districts.firstOrNull { it.district.id == selectedId }
+    var hotspotId by remember { mutableStateOf<String?>(null) }
+    // hotspots só aparecem em bairro visitado ou de passagem (como as áreas liberadas do ctOS)
+    val open = remember(summary) { summary.districts.filter { it.state != DistrictState.NOT_VISITED }.map { it.district.id }.toHashSet() }
+    val shownHotspots = remember(hotspots, open) { hotspots.views.filter { it.district in open } }
+    val pickedHotspot = shownHotspots.firstOrNull { it.hotspot.id == hotspotId }
     var streetsMode by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -116,12 +127,21 @@ fun ExploreScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ExploreMap(
                 summary = summary, cells = cells, selected = selected, streetNames = settings.streetNames,
-                autoZoom = settings.autoZoom, here = here, effects = settings.effects,
-                onSelect = { selectedId = it }, modifier = Modifier.fillMaxSize(),
+                autoZoom = settings.autoZoom, here = here, effects = settings.effects, hotspots = shownHotspots,
+                onSelect = { selectedId = it; hotspotId = null },
+                onSelectHotspot = { hotspotId = it; selectedId = null },
+                modifier = Modifier.fillMaxSize(),
             )
-            Hud(summary, Modifier.align(Alignment.TopStart).padding(10.dp))
-            if (selected != null) {
-                DistrictCard(selected, onClose = { selectedId = null }, modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp))
+            Hud(summary, hotspots, Modifier.align(Alignment.TopStart).padding(10.dp))
+            val cardMod = Modifier.align(Alignment.BottomCenter).padding(10.dp)
+            if (pickedHotspot != null) {
+                HotspotCard(
+                    pickedHotspot, summary.districts.firstOrNull { it.district.id == pickedHotspot.district }?.district?.name.orEmpty(),
+                    here, checkIn.takeIf { it.hotspot == pickedHotspot.hotspot.id }, onCheckIn = { onCheckIn(pickedHotspot.hotspot.id) },
+                    onClose = { hotspotId = null }, modifier = cardMod,
+                )
+            } else if (selected != null) {
+                DistrictCard(selected, onClose = { selectedId = null }, modifier = cardMod)
             }
         }
         Legend()
@@ -143,7 +163,7 @@ private fun Segment(text: String, on: Boolean, modifier: Modifier = Modifier, en
 }
 
 @Composable
-private fun Hud(s: ExploreSummary, modifier: Modifier) {
+private fun Hud(s: ExploreSummary, hs: HotspotsSummary, modifier: Modifier) {
     var open by rememberSaveable { mutableStateOf(true) }
     if (!open) {
         // minimizado: só o placar, toque para abrir de novo
@@ -173,6 +193,69 @@ private fun Hud(s: ExploreSummary, modifier: Modifier) {
         val pct = if (s.cityPct < 1) String.format(Locale.forLanguageTag("pt-BR"), "%.2f", s.cityPct) else String.format(Locale.forLanguageTag("pt-BR"), "%.1f", s.cityPct)
         val km2 = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", s.freedKm2)
         Text(if (s.city.isBlank()) "$km2 km² liberados" else "${s.city.uppercase()} · $pct% · $km2 km²", style = Walkerias.small.copy(fontSize = 10.sp))
+        if (hs.total > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Plaque(done = hs.visitedPlaces > 0, size = 10)
+                Text("HOTSPOTS ${hs.visitedPlaces} / ${hs.total}", style = Walkerias.label.copy(color = Walkerias.TextSoft))
+            }
+        }
+    }
+}
+
+/** Estado do check-in em andamento ou do último resultado, para o cartão. */
+data class CheckInState(val hotspot: String? = null, val busy: Boolean = false, val message: String? = null, val ok: Boolean = false)
+
+@Composable
+private fun HotspotCard(
+    v: HotspotView, district: String, here: LatLng?, state: CheckInState?,
+    onCheckIn: () -> Unit, onClose: () -> Unit, modifier: Modifier,
+) {
+    val h = v.hotspot
+    Column(
+        modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, Yellow).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("HOTSPOT · ${h.kind.label}" + if (district.isNotBlank()) " · ${district.uppercase()}" else "", style = Walkerias.label.copy(color = Yellow))
+                Text(h.name, style = Walkerias.body.copy(fontSize = 16.sp))
+            }
+            Box(
+                Modifier.size(44.dp).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Fechar hotspot" },
+                contentAlignment = Alignment.Center,
+            ) { Text("X", style = Walkerias.pixel.copy(color = Walkerias.TextSoft)) }
+        }
+        val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy") }
+        Text(
+            buildString {
+                append(if (v.checkIns == 0) "Nenhum check-in ainda" else "${v.checkIns} check-in" + (if (v.checkIns > 1) "s" else ""))
+                v.lastMillis?.let { append(" · último em " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(fmt)) }
+                here?.let { append(" · ~" + distText(HotspotRules.distM(h, it.latitude, it.longitude)) + " do último ponto gravado") }
+            },
+            style = Walkerias.small,
+        )
+        Box(
+            Modifier.fillMaxWidth().height(44.dp)
+                .background(if (state?.busy == true) Walkerias.Line else Yellow)
+                .clickable(enabled = state?.busy != true, role = Role.Button, onClick = onCheckIn),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (state?.busy == true) "PROCURANDO SEU GPS…" else "CHECK-IN", style = Walkerias.pixel.copy(color = Walkerias.Bg))
+        }
+        state?.message?.let { Text(it, style = Walkerias.small.copy(color = if (state.ok) Yellow else Walkerias.TextSoft)) }
+        Text("Chegue a ${HotspotRules.reachM(h).toInt()} m do lugar e toque em CHECK-IN. Um por dia em cada lugar.", style = Walkerias.small.copy(fontSize = 10.sp))
+    }
+}
+
+private fun distText(m: Double) = if (m < 1000) "${m.toInt()} m" else String.format(Locale.forLanguageTag("pt-BR"), "%.1f km", m / 1000)
+
+@Composable
+private fun Plaque(done: Boolean, size: Int = 12) {
+    Canvas(Modifier.size(size.dp)) {
+        val w = this.size.width; val st = w / 8
+        if (done) drawRect(Yellow) else drawRect(Yellow, style = Stroke(width = st))
+        val p = Path().apply { moveTo(w * 0.25f, w * 0.52f); lineTo(w * 0.43f, w * 0.70f); lineTo(w * 0.76f, w * 0.32f) }
+        drawPath(p, if (done) Walkerias.Bg else Yellow, style = Stroke(width = st))
     }
 }
 
@@ -240,10 +323,11 @@ private fun Legend() {
         Modifier.fillMaxWidth().heightIn(min = 44.dp).border(1.dp, Walkerias.Line).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendItem("BLOQUEADA") { Canvas(Modifier.size(12.dp)) { drawRect(Color(0xFF1B1E21)); drawRect(Color(0xFF2B3034), size = Size(size.width / 2, size.height / 2)); drawRect(Color.White, Offset(size.width * 0.4f, size.height * 0.55f), Size(size.width / 6, size.height / 6)) } }
+        LegendItem("NÉVOA") { Canvas(Modifier.size(12.dp)) { drawRect(Color(0xFF1B1E21)); drawRect(Color(0xFF2B3034), size = Size(size.width / 2, size.height / 2)); drawRect(Color.White, Offset(size.width * 0.4f, size.height * 0.55f), Size(size.width / 6, size.height / 6)) } }
         LegendItem("VISITADO") { Box(Modifier.size(8.dp).background(Walkerias.Text)) }
         LegendItem("DE PASSAGEM") { Diamond(half = true) }
         LegendItem("NÃO VISITADO") { Diamond(half = false) }
+        LegendItem("HOTSPOT") { Plaque(done = false) }
     }
 }
 
@@ -276,7 +360,9 @@ private fun ExploreMap(
     autoZoom: Int,
     here: LatLng?,
     effects: Effects,
+    hotspots: List<HotspotView>,
     onSelect: (Long?) -> Unit,
+    onSelectHotspot: (String) -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -301,6 +387,7 @@ private fun ExploreMap(
     val animateCamera = Effect.CAMERA in effects
     val currentSummary by rememberUpdatedState(summary)
     val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnSelectHotspot by rememberUpdatedState(onSelectHotspot)
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, e ->
@@ -358,6 +445,9 @@ private fun ExploreMap(
                     m.addOnCameraMoveListener { checkFog() }
                     m.addOnCameraIdleListener { checkFog(); cameraTick++ }
                     m.addOnMapClickListener { p ->
+                        val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(p), ExploreLayers.LAYER_HOTSPOTS)
+                            .firstNotNullOfOrNull { f -> f.getStringProperty("id") }
+                        if (hit != null) { currentOnSelectHotspot(hit); return@addOnMapClickListener true }
                         currentOnSelect(currentSummary.districts.firstOrNull { it.district.contains(p.latitude, p.longitude) }?.district?.id)
                         true
                     }
@@ -418,6 +508,14 @@ private fun ExploreMap(
             }
         }
         ExploreLayers.updateDistricts(s, summary.districts.map { it.district }, labels, selected?.district)
+    }
+
+    // Hotspots dos bairros abertos.
+    LaunchedEffect(style, hotspots) {
+        val s = style ?: return@LaunchedEffect
+        ExploreLayers.updateHotspots(s, hotspots.map { v ->
+            ExploreLayers.HotspotMark(v.hotspot.id, v.hotspot.name, v.hotspot.lat, v.hotspot.lon, v.checked, v.hotspot.major)
+        })
     }
 
     // Pontos andando a esmo dentro da névoa (na parte que está na tela).
