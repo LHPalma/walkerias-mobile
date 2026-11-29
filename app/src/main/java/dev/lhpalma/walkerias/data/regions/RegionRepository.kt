@@ -32,7 +32,6 @@ object RegionRepository {
     private const val ASSET = "regions/sao-paulo.json"
     private const val DIR = "regions"
     private const val PREFS = "regions"
-    private const val OVERPASS = "https://overpass-api.de/api/interpreter"
     /** Não tenta de novo o mesmo lugar sem bairros antes disso. */
     private const val RETRY_MS = 24 * 3_600_000L
 
@@ -83,26 +82,12 @@ object RegionRepository {
 
     /** Baixa e grava. Devolve a cidade, ou null se o lugar não tem bairros no OSM. */
     suspend fun download(context: Context, lat: Double, lon: Double): DistrictSet? = withContext(Dispatchers.IO) {
-        val body = "data=" + URLEncoder.encode(OverpassDistricts.query(lat, lon), "UTF-8")
-        val conn = (URL(OVERPASS).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true
-            connectTimeout = 30_000; readTimeout = 150_000
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Walkerias/${BuildConfig.VERSION_NAME} (github.com/LHPalma/walkerias-mobile)")
-        }
-        try {
-            conn.outputStream.use { it.write(body.toByteArray()) }
-            if (conn.responseCode != 200) error("Overpass respondeu ${conn.responseCode}")
-            val text = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            val set = OverpassDistricts.parse(text) ?: return@withContext null
-            val dir = File(context.filesDir, DIR).apply { mkdirs() }
-            File(dir, "${set.osmAreaId}.json").writeText(RegionCodec.encode(set))
-            reload(context)
-            set
-        } finally {
-            conn.disconnect()
-        }
+        val text = dev.lhpalma.walkerias.data.Overpass.query(OverpassDistricts.query(lat, lon))
+        val set = OverpassDistricts.parse(text) ?: return@withContext null
+        val dir = File(context.filesDir, DIR).apply { mkdirs() }
+        File(dir, "${set.osmAreaId}.json").writeText(RegionCodec.encode(set))
+        reload(context)
+        set
     }
 
     internal fun setStatus(s: String?) { _status.value = s }
@@ -125,7 +110,7 @@ class RegionDownloadWorker(context: Context, params: WorkerParameters) : Corouti
             }
             Result.success()
         } catch (e: Exception) {
-            RegionRepository.setStatus("Falha ao baixar bairros; tento de novo depois.")
+            RegionRepository.setStatus("Não consegui baixar os bairros (${(e as? dev.lhpalma.walkerias.data.OverpassException)?.reason ?: e.message ?: e.javaClass.simpleName}). Tento de novo mais tarde.")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }

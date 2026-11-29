@@ -12,6 +12,8 @@ import androidx.work.WorkerParameters
 import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.Overpass
+import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.data.StreetProgress
 import dev.lhpalma.walkerias.data.TrackDatabase
 import dev.lhpalma.walkerias.data.regions.RegionRepository
@@ -38,7 +40,6 @@ import java.util.BitSet
  */
 object StreetRepository {
     private const val DIR = "streets"
-    private const val OVERPASS = "https://overpass-api.de/api/interpreter"
 
     private val _sets = MutableStateFlow<Map<Long, StreetSet>>(emptyMap())
     val sets: StateFlow<Map<Long, StreetSet>> = _sets
@@ -117,6 +118,7 @@ object StreetRepository {
         }
         val req = OneTimeWorkRequestBuilder<StreetDownloadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, java.time.Duration.ofMinutes(2))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork("streets", if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, req)
         _status.value = "Faltam as ruas de ${miss.size} bairro(s)" + if (wifiOnly) "; baixo quando houver Wi-Fi." else "; baixando…"
@@ -125,21 +127,7 @@ object StreetRepository {
     /** Baixa as ruas de um bairro, grava e já soma os dias gravados. */
     suspend fun download(context: Context, index: DistrictIndex, district: Long): StreetSet? = withContext(Dispatchers.IO) {
         val d = index.byId(district) ?: return@withContext null
-        val body = "data=" + URLEncoder.encode(OverpassStreets.query(district), "UTF-8")
-        val conn = (URL(OVERPASS).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true
-            connectTimeout = 30_000; readTimeout = 150_000
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Walkerias/${BuildConfig.VERSION_NAME} (github.com/LHPalma/walkerias-mobile)")
-        }
-        val raw = try {
-            conn.outputStream.use { it.write(body.toByteArray()) }
-            if (conn.responseCode != 200) error("Overpass respondeu ${conn.responseCode}")
-            OverpassStreets.parse(conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
-        } finally {
-            conn.disconnect()
-        }
+        val raw = OverpassStreets.parse(Overpass.query(OverpassStreets.query(district)))
         dir(context).mkdirs()
         File(dir(context), "$district.json").writeText(StreetCodec.encode(district, raw))
         val set = StreetCodec.build(district, raw, d)
@@ -159,18 +147,44 @@ class StreetDownloadWorker(context: Context, params: WorkerParameters) : Corouti
         val vehicles = ctx.app.settings.current().vehiclesDiscover
         val miss = StreetRepository.missing(db, index)
         var done = 0
-        try {
-            for (d in miss.take(PER_RUN_LIMIT)) {
-                val name = index.byId(d)?.name ?: "bairro"
-                StreetRepository.setStatus("Baixando as ruas de $name…")
-                val set = StreetRepository.download(ctx, index, d) ?: continue
-                StreetRepository.rebuildDistrict(db, set, vehicles)
-                done++
-                delay(3_000) // um respiro para o Overpass
+        var failed: Pair<String, String>? = null
+        for (d in miss.take(PER_RUN_LIMIT)) {
+            val name = index.byId(d)?.name ?: "bairro"
+            // o Overpass limita consultas seguidas do mesmo IP: espera e tenta de novo
+            var set: StreetSet? = null
+            for ((attempt, wait) in listOf(0L, 30_000L, 90_000L).withIndex()) {
+                if (wait > 0) {
+                    StreetRepository.setStatus("Servidor ocupado; tento as ruas de $name de novo em ${wait / 1000} s…")
+                    delay(wait)
+                }
+                StreetRepository.setStatus("Baixando as ruas de $name…" + if (attempt > 0) " (tentativa ${attempt + 1})" else "")
+                try {
+                    set = StreetRepository.download(ctx, index, d)
+                    break
+                } catch (e: OverpassException) {
+                    failed = name to e.reason
+                    if (!e.retryable) break
+                } catch (e: Exception) {
+                    failed = name to (e.message ?: e.javaClass.simpleName)
+                    break
+                }
             }
-        } catch (e: Exception) {
-            StreetRepository.setStatus("Falha ao baixar ruas; tento de novo depois.")
-            return if (runAttemptCount < 3) Result.retry() else Result.failure()
+            if (set == null) break // para aqui; o resto fica para a próxima rodada
+            failed = null
+            StreetRepository.setStatus("Somando seus dias nas ruas de $name…")
+            try {
+                StreetRepository.rebuildDistrict(db, set, vehicles)
+            } catch (e: Exception) {
+                // as ruas ficam salvas; só a soma dos dias antigos falhou
+                StreetRepository.setStatus("Ruas de $name baixadas, mas falhou somar os dias (${e.javaClass.simpleName}: ${e.message}).")
+                return Result.failure()
+            }
+            done++
+            delay(10_000) // respiro entre bairros
+        }
+        failed?.let { (name, why) ->
+            StreetRepository.setStatus("Não consegui baixar as ruas de $name ($why). Tento de novo mais tarde.")
+            return if (runAttemptCount < 5) Result.retry() else Result.failure()
         }
         val left = miss.size - done
         StreetRepository.setStatus(if (left > 0) "Ruas de $done bairro(s) baixadas; faltam $left." else "Ruas baixadas.")

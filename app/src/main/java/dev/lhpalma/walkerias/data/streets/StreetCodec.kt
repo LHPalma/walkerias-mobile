@@ -72,7 +72,7 @@ object OverpassStreets {
     private const val HIGHWAYS = "trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian"
 
     fun query(districtRelation: Long) =
-        "[out:json][timeout:120];rel($districtRelation);map_to_area->.a;" +
+        "[out:json][timeout:180];rel($districtRelation);map_to_area->.a;" +
             "way(area.a)[\"highway\"~\"^($HIGHWAYS)$\"][\"name\"];out geom;"
 
     fun parse(text: String): List<RawStreet> {
