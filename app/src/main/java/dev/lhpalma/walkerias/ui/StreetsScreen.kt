@@ -381,6 +381,12 @@ private fun StreetsMap(
         if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
     }
 
+    // "você está aqui"
+    LaunchedEffect(style, here) {
+        val s = style ?: return@LaunchedEffect
+        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+    }
+
     LaunchedEffect(map, threeD) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.isTiltGesturesEnabled = threeD
@@ -396,6 +402,7 @@ private fun StreetsMap(
         // ficam embaixo do véu escuro e as ruas por cima deles, para nenhuma rua sumir atrás de um prédio.
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
             StreetsLayers.install(s)
+            dev.lhpalma.walkerias.map.HereLayer.install(s)
             style = s
             m.triggerRepaint()
         }

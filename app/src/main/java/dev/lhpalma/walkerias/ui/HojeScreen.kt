@@ -362,7 +362,7 @@ private fun TimelineRow(marker: @Composable () -> Unit, title: String, time: Str
 /** Posição atual para o mapa de hoje sem rota. Atualiza a cada 15 s se você se mover 30 m. */
 @SuppressLint("MissingPermission")
 @Composable
-private fun rememberHere(active: Boolean): LatLng? {
+internal fun rememberHere(active: Boolean): LatLng? {
     val context = LocalContext.current
     val here by produceState<LatLng?>(initialValue = null, active) {
         if (!active || !Permissions.hasFine(context)) return@produceState

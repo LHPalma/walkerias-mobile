@@ -419,6 +419,12 @@ private fun LinesMap(
         if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
     }
 
+    // "você está aqui"
+    LaunchedEffect(style, here) {
+        val s = style ?: return@LaunchedEffect
+        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+    }
+
     LaunchedEffect(map, threeD) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.isTiltGesturesEnabled = threeD
@@ -432,6 +438,7 @@ private fun LinesMap(
         style = null
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
             LinesLayers.install(s, density)
+            dev.lhpalma.walkerias.map.HereLayer.install(s)
             style = s
             m.triggerRepaint()
         }

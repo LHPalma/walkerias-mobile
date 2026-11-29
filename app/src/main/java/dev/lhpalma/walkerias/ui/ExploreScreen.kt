@@ -105,6 +105,9 @@ fun ExploreScreen(
     onToggle3d: () -> Unit = {},
     rail: dev.lhpalma.walkerias.domain.rail.RailSummary = dev.lhpalma.walkerias.domain.rail.RailSummary.EMPTY,
 ) {
+    // onde você está agora (GPS a cada 15 s); sem fix ainda, o último ponto gravado
+    val live = rememberHere(active = true)
+    @Suppress("NAME_SHADOWING") val here = live ?: here
     var selectedId by remember { mutableStateOf<Long?>(null) }
     val selected = summary.districts.firstOrNull { it.district.id == selectedId }
     var hotspotId by remember { mutableStateOf<String?>(null) }
@@ -510,6 +513,12 @@ private fun ExploreMap(
         if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
     }
 
+    // "você está aqui"
+    LaunchedEffect(style, here) {
+        val s = style ?: return@LaunchedEffect
+        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
+    }
+
     LaunchedEffect(map, threeD) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.isTiltGesturesEnabled = threeD
@@ -529,6 +538,7 @@ private fun ExploreMap(
         // 3D: prédios em qualquer zoom de cidade; a névoa fica por cima deles e só a parte liberada aparece
         m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames))) { s ->
             ExploreLayers.install(s, density, start)
+            dev.lhpalma.walkerias.map.HereLayer.install(s)
             fog = null
             style = s
             m.triggerRepaint()
