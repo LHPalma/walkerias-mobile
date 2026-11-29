@@ -1,5 +1,9 @@
 package dev.lhpalma.walkerias.ui
 
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.ui.graphics.drawscope.rotate
+
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MotionEvent
@@ -76,6 +80,7 @@ fun RouteMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember { MapView(context).apply { onCreate(Bundle()) } }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var bearing by remember { mutableStateOf(0.0) }
     var style by remember { mutableStateOf<Style?>(null) }
     var follow by remember(fitKey) { mutableStateOf(Follow.ROUTE) }
 
@@ -113,8 +118,9 @@ fun RouteMap(
                 }
                 view.getMapAsync { m ->
                     m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false
+                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
+                    m.addOnCameraMoveListener { bearing = m.cameraPosition.bearing }
                     // Além disso não há mais detalhe nos dados do mapa: só fundo vazio.
                     m.setMaxZoomPreference(19.0)
                     // Arrastou com o dedo: para de reenquadrar sozinho.
@@ -129,11 +135,16 @@ fun RouteMap(
         }, modifier = Modifier.fillMaxSize())
 
         val target = here ?: stats.last?.let { LatLng(it.lat, it.lon) }
-        if (target != null) {
-            RecenterButton(
-                active = follow == Follow.ME,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-            ) { follow = Follow.ME }
+        androidx.compose.foundation.layout.Column(
+            Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            CompassButton(bearing) {
+                map?.let { m -> m.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
+            }
+            if (target != null) {
+                RecenterButton(active = follow == Follow.ME) { follow = Follow.ME }
+            }
         }
     }
 
@@ -218,6 +229,36 @@ internal fun RecenterButton(active: Boolean, modifier: Modifier = Modifier, onCl
             cell(4, 0); cell(4, 1); cell(4, 7); cell(4, 8)
             cell(0, 4); cell(1, 4); cell(7, 4); cell(8, 4)
             cell(4, 4)
+        }
+    }
+}
+
+/**
+ * Bússola pixelada: a agulha (norte amarelo, sul apagado) gira com o mapa. Toque volta o
+ * norte para cima.
+ */
+@Composable
+internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier.size(44.dp)
+            .background(Walkerias.Bg)
+            .border(1.dp, Walkerias.LineStrong)
+            .clickable(role = Role.Button, onClickLabel = "Norte para cima", onClick = onClick)
+            .semantics { contentDescription = "Bússola: ${((360 - bearing) % 360).toInt()} graus" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val px = size.width / 11f
+            rotate(-bearing.toFloat()) {
+                fun cell(x: Int, y: Int, c: Color) = drawRect(c, Offset(x * px, y * px), Size(px, px))
+                val north = Color(0xFFF2C94C)
+                val south = Walkerias.Muted
+                // agulha em losango de 11 células: metade de cima norte, de baixo sul
+                for (y in 0..10) {
+                    val half = if (y <= 5) y / 2 else (10 - y) / 2
+                    for (x in 5 - half..5 + half) cell(x, y, if (y < 5) north else if (y > 5) south else Walkerias.Text)
+                }
+            }
         }
     }
 }

@@ -282,6 +282,7 @@ private fun StreetsMap(
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    var bearing by remember { mutableStateOf(0.0) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
     val currentStreets by rememberUpdatedState(streets)
     val currentRegions by rememberUpdatedState(regions)
@@ -321,8 +322,9 @@ private fun StreetsMap(
                 }
                 view.getMapAsync { m ->
                     m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false
-                    m.uiSettings.isRotateGesturesEnabled = false
+                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
+                    m.uiSettings.isRotateGesturesEnabled = true
+                    m.addOnCameraMoveListener { bearing = m.cameraPosition.bearing }
                     m.uiSettings.isTiltGesturesEnabled = threeD
                     m.setMaxPitchPreference(STREETS_MAX_TILT)
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
@@ -348,6 +350,7 @@ private fun StreetsMap(
             Modifier.align(Alignment.BottomEnd).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
         ) {
+            CompassButton(bearing) { map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
             Box(
                 Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
                     .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),

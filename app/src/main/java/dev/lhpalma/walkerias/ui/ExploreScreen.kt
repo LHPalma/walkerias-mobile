@@ -383,6 +383,7 @@ private fun ExploreMap(
     var style by remember { mutableStateOf<Style?>(null) }
     var cameraTick by remember { mutableStateOf(0) }
     var fog by remember { mutableStateOf<ExploreLayers.FogArea?>(null) }
+    var bearing by remember { mutableStateOf(0.0) }
     /** Centro (linha, coluna) da imagem de névoa; muda só quando a câmera chega perto da borda. */
     var fogCenter by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
@@ -430,8 +431,8 @@ private fun ExploreMap(
                 }
                 view.getMapAsync { m ->
                     m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false
-                    m.uiSettings.isRotateGesturesEnabled = false
+                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
+                    m.uiSettings.isRotateGesturesEnabled = true
                     m.uiSettings.isTiltGesturesEnabled = threeD
                     m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
                     // Mais longe que isso a névoa não cabe numa imagem só.
@@ -448,7 +449,7 @@ private fun ExploreMap(
                         if (area == null || next != fogCenter) fogCenter = next
                     }
                     // na hora que a câmera se mexe, não só quando para: a névoa nova já vai sendo feita
-                    m.addOnCameraMoveListener { checkFog() }
+                    m.addOnCameraMoveListener { checkFog(); bearing = m.cameraPosition.bearing }
                     m.addOnCameraIdleListener { checkFog(); cameraTick++ }
                     m.addOnMapClickListener { p ->
                         val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(p), ExploreLayers.LAYER_HOTSPOTS)
@@ -466,6 +467,7 @@ private fun ExploreMap(
             Modifier.align(Alignment.BottomEnd).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
         ) {
+            CompassButton(bearing) { map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) }
             // 3D inclinado (cutscene) ou 2D chapado, como no mapa do HOJE
             Box(
                 Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
