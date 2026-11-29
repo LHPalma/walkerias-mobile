@@ -24,6 +24,10 @@ data class Settings(
     val intervalSeconds: Int = 60,
     val onlyWhenMoving: Boolean = true,
     val trackingEnabled: Boolean = false,
+    /** Exploração: trechos de carro/ônibus/metrô também abrem a névoa e descobrem ruas. */
+    val vehiclesDiscover: Boolean = false,
+    /** Baixar os bairros de uma cidade nova só no Wi-Fi. */
+    val regionsWifiOnly: Boolean = true,
 )
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -38,6 +42,8 @@ class SettingsRepository(private val context: Context) {
         val onlyMoving = booleanPreferencesKey("only_moving")
         val tracking = booleanPreferencesKey("tracking_enabled")
         val streetNames = booleanPreferencesKey("street_names")
+        val vehiclesDiscover = booleanPreferencesKey("vehicles_discover")
+        val regionsWifiOnly = booleanPreferencesKey("regions_wifi_only")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -49,6 +55,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWidgetSameMode(value: Boolean) = edit { it[Keys.widgetSameMode] = value }
     suspend fun setInterval(seconds: Int) = edit { it[Keys.interval] = seconds }
     suspend fun setOnlyWhenMoving(value: Boolean) = edit { it[Keys.onlyMoving] = value }
+    suspend fun setVehiclesDiscover(value: Boolean) = edit { it[Keys.vehiclesDiscover] = value }
+    suspend fun setRegionsWifiOnly(value: Boolean) = edit { it[Keys.regionsWifiOnly] = value }
     suspend fun setStreetNames(value: Boolean) = edit { it[Keys.streetNames] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
 
@@ -64,5 +72,7 @@ class SettingsRepository(private val context: Context) {
         onlyWhenMoving = this[Keys.onlyMoving] ?: true,
         trackingEnabled = this[Keys.tracking] ?: false,
         streetNames = this[Keys.streetNames] ?: true,
+        vehiclesDiscover = this[Keys.vehiclesDiscover] ?: false,
+        regionsWifiOnly = this[Keys.regionsWifiOnly] ?: true,
     )
 }

@@ -3,6 +3,7 @@ package dev.lhpalma.walkerias
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import dev.lhpalma.walkerias.data.ExploreRepository
 import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.SettingsRepository
 import dev.lhpalma.walkerias.data.TrackDatabase
@@ -26,7 +27,11 @@ class WalkeriasApp : Application() {
         createChannels()
         WidgetUpdater.schedulePeriodic(this)
         // Detecta o meio de transporte dos dias que ainda não foram processados.
-        appScope.launch { ModeRepository.backfill(this@WalkeriasApp) }
+        appScope.launch {
+            ModeRepository.backfill(this@WalkeriasApp)
+            // Exploração: refaz se as regras ou a chave de veículos mudaram.
+            ExploreRepository.ensureFresh(this@WalkeriasApp)
+        }
     }
 
     private fun createChannels() {

@@ -51,6 +51,9 @@ interface TrackDao {
     @Query("SELECT * FROM track_points WHERE day = :day ORDER BY timestamp")
     fun observeDay(day: Long): Flow<List<TrackPoint>>
 
+    @Query("SELECT * FROM track_points WHERE source != 'google' ORDER BY timestamp DESC LIMIT 1")
+    suspend fun latest(): TrackPoint?
+
     @Query("SELECT * FROM track_points WHERE day = :day ORDER BY timestamp")
     suspend fun pointsOfDay(day: Long): List<TrackPoint>
 
@@ -74,16 +77,18 @@ interface TrackDao {
 }
 
 @Database(
-    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class],
-    version = 3,
+    entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class],
+    version = 4,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
+    // v4: exploração (quadrados liberados e presença nos bairros).
     // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun timelineDao(): TimelineDao
+    abstract fun exploreDao(): ExploreDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null

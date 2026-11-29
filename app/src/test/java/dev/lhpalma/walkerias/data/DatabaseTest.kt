@@ -169,3 +169,22 @@ class MigrationTest {
         db.close()
     }
 }
+
+@RunWith(AndroidJUnit4::class)
+class MigrationV4Test {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), TrackDatabase::class.java)
+
+    @Test
+    fun v3ParaV4CriaTabelasDaExploracao() {
+        helper.createDatabase("mig4", 3).apply {
+            execSQL("INSERT INTO track_points (timestamp, day, lat, lon, accuracy, speed, source) VALUES (1000, 5, -23.5, -46.6, 8.0, NULL, 'app')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig4", 4, true)
+        db.query("SELECT COUNT(*) FROM track_points").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM explored_cells").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.query("SELECT COUNT(*) FROM district_visits").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.close()
+    }
+}

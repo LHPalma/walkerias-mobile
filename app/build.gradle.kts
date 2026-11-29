@@ -35,6 +35,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Testes na JVM: Robolectric dá o Android (JsonReader, SQLite) sem emulador. O teste de

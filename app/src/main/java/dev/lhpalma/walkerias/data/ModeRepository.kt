@@ -24,7 +24,11 @@ object ModeRepository {
     private const val KEY_VERSION = "version"
     private val lock = Mutex()
 
-    suspend fun detectDay(context: Context, day: Long) = detectDay(context.app.database, day)
+    /** Detecta e, em seguida, atualiza a exploração do dia (névoa e bairros). */
+    suspend fun detectDay(context: Context, day: Long) {
+        detectDay(context.app.database, day)
+        ExploreRepository.processDay(context, day)
+    }
 
     suspend fun detectDay(db: TrackDatabase, day: Long) = withContext(Dispatchers.Default) { lock.withLock {
         val dao = db.timelineDao()
