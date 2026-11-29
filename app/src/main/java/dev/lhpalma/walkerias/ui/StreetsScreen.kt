@@ -1,9 +1,5 @@
 package dev.lhpalma.walkerias.ui
 
-import android.annotation.SuppressLint
-import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,20 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.explore.ExploreDistrict
 import dev.lhpalma.walkerias.domain.explore.ExploreSummary
 import dev.lhpalma.walkerias.domain.regions.Geo
@@ -54,22 +42,12 @@ import dev.lhpalma.walkerias.domain.streets.StreetRules
 import dev.lhpalma.walkerias.domain.streets.StreetState
 import dev.lhpalma.walkerias.domain.streets.StreetsSummary
 import dev.lhpalma.walkerias.map.MapColors
-import dev.lhpalma.walkerias.map.HereLayer
-import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.StreetsLayers
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 
 
 /** O que foi tocado no mapa de ruas. */
@@ -265,7 +243,8 @@ private fun LineItem(text: String, color: Color, width: Float, dashed: Boolean) 
 
 // ---------------------------------------------------------------------------------------
 
-@SuppressLint("ClickableViewAccessibility")
+private val STREETS_CAMERA = ExploreCamera(startZoom = 15.0, minZoom = 11.0, recenterZoom = 16.0)
+
 @Composable
 private fun StreetsMap(
     streets: StreetsSummary,
@@ -279,147 +258,35 @@ private fun StreetsMap(
     onPick: (StreetPick?) -> Unit,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(Walkerias.Bg.toArgb()))
-            .apply { onCreate(Bundle()) }
-    }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
-    var bearing by remember { mutableStateOf(0.0) }
-    var following by remember { mutableStateOf(false) }
+    val state = rememberExploreMapState()
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
     val currentStreets by rememberUpdatedState(streets)
     val currentRegions by rememberUpdatedState(regions)
-    val currentOnPick by rememberUpdatedState(onPick)
 
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
-            }
-        }
-        val attach = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { lifecycle.addObserver(observer) }
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        }
-        if (mapView.isAttachedToWindow) lifecycle.addObserver(observer) else mapView.addOnAttachStateChangeListener(attach)
-        onDispose {
-            mapView.removeOnAttachStateChangeListener(attach)
-            lifecycle.removeObserver(observer)
-            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
-        }
-    }
+    // Sem nomes do mapa base: o nome aparece quando você descobre a rua. No 3D, os prédios
+    // ficam embaixo do véu escuro e as ruas por cima deles, para nenhuma rua sumir atrás de um prédio.
+    ExploreMapHost(
+        state = state, start = start, camera = STREETS_CAMERA, threeD = threeD, onToggle3d = onToggle3d,
+        here = here, animateCamera = animateCamera, autoZoom = autoZoom, streetNames = false, modifier = modifier,
+        onInstall = { s -> StreetsLayers.install(s) },
+        onClick = { m, p ->
+            // rua a até ~20 m de tela-metros no zoom atual, senão o bairro
+            val tolM = maxOf(15.0, m.projection.getMetersPerPixelAtLatitude(p.latitude) * 24)
+            val street = nearestStreet(currentStreets.views, p.latitude, p.longitude, tolM)
+            onPick(
+                street?.let { StreetPick.OfStreet(it.district, it.index) }
+                    ?: currentRegions.districts.firstOrNull { it.district.contains(p.latitude, p.longitude) }?.let { StreetPick.OfDistrict(it.district.id) }
+            )
+        },
+    )
 
-    Box(modifier) {
-        AndroidView(factory = {
-            mapView.also { view ->
-                view.setOnTouchListener { v, ev ->
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                    false
-                }
-                view.getMapAsync { m ->
-                    m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
-                    m.uiSettings.isRotateGesturesEnabled = true
-                    m.addOnCameraMoveStartedListener { reason ->
-                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
-                    }
-                    m.addOnCameraMoveListener { bearing = m.cameraPosition.bearing }
-                    m.uiSettings.isTiltGesturesEnabled = threeD
-                    m.setMaxPitchPreference(STREETS_MAX_TILT)
-                    m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
-                    m.setMinZoomPreference(11.0)
-                    m.setMaxZoomPreference(18.0)
-                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(15.0).tilt(if (threeD) STREETS_TILT else 0.0).build()
-                    m.addOnMapClickListener { p ->
-                        // rua a até ~20 m de tela-metros no zoom atual, senão o bairro
-                        val tolM = maxOf(15.0, m.projection.getMetersPerPixelAtLatitude(p.latitude) * 24)
-                        val street = nearestStreet(currentStreets.views, p.latitude, p.longitude, tolM)
-                        currentOnPick(
-                            street?.let { StreetPick.OfStreet(it.district, it.index) }
-                                ?: currentRegions.districts.firstOrNull { it.district.contains(p.latitude, p.longitude) }?.let { StreetPick.OfDistrict(it.district.id) }
-                        )
-                        true
-                    }
-                    map = m
-                }
-            }
-        }, modifier = Modifier.fillMaxSize())
-
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
-        ) {
-            CompassButton(bearing, following = following) {
-                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
-            }
-            Box(
-                Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
-                    .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (threeD) "2D" else "3D", style = Walkerias.pixel.copy(fontSize = 12.sp)) }
-            if (here != null) {
-                RecenterButton(active = false) {
-                    map?.go(CameraUpdateFactory.newCameraPosition(
-                        CameraPosition.Builder().target(here).zoom(16.0).tilt(if (threeD) STREETS_TILT else 0.0).build()
-                    ), animateCamera)
-                }
-            }
-        }
-    }
-
-    // Liga/desliga o 3D: inclina a câmera; o estilo (prédios) troca no efeito de baixo.
-    // Modo bússola: a frente do mapa vai para onde o celular aponta.
-    val heading by rememberHeading(following, here)
-    LaunchedEffect(map, heading) {
-        val m = map ?: return@LaunchedEffect
-        val h = heading ?: return@LaunchedEffect
-        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
-    }
-
-    // "você está aqui"
-    LaunchedEffect(style, here) {
-        val s = style ?: return@LaunchedEffect
-        HereLayer.update(s, here)
-    }
-
-    LaunchedEffect(map, threeD) {
-        val m = map ?: return@LaunchedEffect
-        m.uiSettings.isTiltGesturesEnabled = threeD
-        val cam = m.cameraPosition
-        val want = if (threeD) STREETS_TILT else 0.0
-        if (cam.tilt != want) m.go(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cam).tilt(want).build()), animateCamera)
-    }
-
-    LaunchedEffect(map, autoZoom, threeD) {
-        val m = map ?: return@LaunchedEffect
-        style = null
-        // sem nomes do mapa base: o nome aparece quando você descobre a rua. No 3D, os prédios
-        // ficam embaixo do véu escuro e as ruas por cima deles, para nenhuma rua sumir atrás de um prédio.
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
-            StreetsLayers.install(s)
-            HereLayer.install(s)
-            style = s
-            m.triggerRepaint()
-        }
-    }
-
-    LaunchedEffect(style, streets, regions) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, streets, regions) {
+        val s = state.style ?: return@LaunchedEffect
         val withData = streets.byDistrict.keys
         val shown = regions.districts.filter { it.district.id in withData || it.freed > 0 }
         val labels = shown.map { d ->
             val c = streets.byDistrict[d.district.id]
-            if (c != null) StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\n${c.first} / ${c.second} RUAS", "#EDEDED")
+            if (c != null) StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\n${c.first} / ${c.second} RUAS", MapColors.TEXT)
             else StreetsLayers.Label(d.district, "${d.district.name.uppercase()}\nRUAS A BAIXAR", MapColors.YELLOW)
         }
         val prepared = withContext(Dispatchers.Default) { StreetsLayers.prepare(streets.views, shown.map { it.district }, labels) }
@@ -427,15 +294,12 @@ private fun StreetsMap(
         StreetsLayers.apply(s, prepared)
     }
 
-    LaunchedEffect(style, selected) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, selected) {
+        val s = state.style ?: return@LaunchedEffect
         if (!s.isFullyLoaded) return@LaunchedEffect
         StreetsLayers.select(s, selected)
     }
 }
-
-private const val STREETS_TILT = 55.0
-private const val STREETS_MAX_TILT = 60.0
 
 /** A rua com uma amostra mais perto do toque, até [tolM]. */
 private fun nearestStreet(views: List<StreetProgressView>, lat: Double, lon: Double, tolM: Double): StreetProgressView? {

@@ -1,9 +1,5 @@
 package dev.lhpalma.walkerias.ui
 
-import android.annotation.SuppressLint
-import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,13 +38,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.lhpalma.walkerias.data.Effect
 import dev.lhpalma.walkerias.data.Effects
-import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
 import dev.lhpalma.walkerias.domain.explore.DistrictLevel
 import dev.lhpalma.walkerias.domain.explore.DistrictState
@@ -65,8 +53,7 @@ import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
 import dev.lhpalma.walkerias.domain.rail.RailSummary
 import dev.lhpalma.walkerias.domain.streets.StreetsSummary
 import dev.lhpalma.walkerias.map.ExploreLayers
-import dev.lhpalma.walkerias.map.HereLayer
-import dev.lhpalma.walkerias.map.MapStyle
+import dev.lhpalma.walkerias.map.MapColors
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 import java.time.Instant
 import java.time.ZoneId
@@ -75,13 +62,8 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 
 
 /**
@@ -366,7 +348,13 @@ private fun Diamond(half: Boolean) {
 
 // ---------------------------------------------------------------------------------------
 
-@SuppressLint("ClickableViewAccessibility")
+/** Zooms do mapa de REGIÕES: mais longe que o mínimo a névoa não cabe numa imagem só. */
+private val REGIONS_CAMERA = ExploreCamera(
+    startZoom = 14.0, startZoom3d = 15.0,
+    minZoom = 12.0, minZoom3d = 13.5, // no 3D o horizonte vai longe: a névoa (25 km) tem que cobrir a tela
+    recenterZoom = 15.5, recenterZoom3d = 16.0,
+)
+
 @Composable
 private fun ExploreMap(
     summary: ExploreSummary,
@@ -383,174 +371,53 @@ private fun ExploreMap(
     onSelectHotspot: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
-    val density = context.resources.displayMetrics.density
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // TextureView e cor de carregamento escura: com o GLSurfaceView o primeiro quadro às vezes
-    // só saía depois de um toque, e o fundo bege padrão aparecia no lugar do mapa.
-    val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(Walkerias.Bg.toArgb()))
-            .apply { onCreate(Bundle()) }
-    }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
-    var cameraTick by remember { mutableStateOf(0) }
+    val density = LocalContext.current.resources.displayMetrics.density
+    val state = rememberExploreMapState()
     var fog by remember { mutableStateOf<ExploreLayers.FogArea?>(null) }
-    var bearing by remember { mutableStateOf(0.0) }
-    var following by remember { mutableStateOf(false) }
     /** Centro (linha, coluna) da imagem de névoa; muda só quando a câmera chega perto da borda. */
     var fogCenter by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val start = remember { here ?: LatLng(-23.5614, -46.6559) }
     val detail = Effect.FOG_DETAIL in effects
     val animated = Effect.FOG_ANIMATION in effects && detail
     val dots = Effect.FOG_DOTS in effects
-    val animateCamera = Effect.CAMERA in effects
     val currentSummary by rememberUpdatedState(summary)
-    val currentOnSelect by rememberUpdatedState(onSelect)
-    val currentOnSelectHotspot by rememberUpdatedState(onSelectHotspot)
 
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
-            }
-        }
-        // Só liga o mapa depois que a view entrou na tela: a aba abre com a Activity já em
-        // RESUMED, e o onStart/onResume antes do attach deixava o mapa sem desenhar.
-        val attach = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { lifecycle.addObserver(observer) }
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        }
-        if (mapView.isAttachedToWindow) lifecycle.addObserver(observer) else mapView.addOnAttachStateChangeListener(attach)
-        onDispose {
-            mapView.removeOnAttachStateChangeListener(attach)
-            lifecycle.removeObserver(observer)
-            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
-        }
+    fun checkFog(m: MapLibreMap) {
+        val area = fog
+        if (area != null && ExploreLayers.covers(area, m.projection.visibleRegion.latLngBounds)) return
+        val t = m.cameraPosition.target ?: return
+        // centro arredondado de 32 em 32: arrastando o mapa, a névoa é refeita a cada ~1,3 km, não a cada quadro
+        val next = snap(ExploreGrid.row(t.latitude)) to snap(ExploreGrid.col(t.longitude))
+        if (area == null || next != fogCenter) fogCenter = next
     }
 
-    Box(modifier) {
-        AndroidView(factory = {
-            mapView.also { view ->
-                view.setOnTouchListener { v, ev ->
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                    false
-                }
-                view.getMapAsync { m ->
-                    m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
-                    m.uiSettings.isRotateGesturesEnabled = true
-                    m.addOnCameraMoveStartedListener { reason ->
-                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
-                    }
-                    m.uiSettings.isTiltGesturesEnabled = threeD
-                    m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
-                    // Mais longe que isso a névoa não cabe numa imagem só.
-                    m.setMinZoomPreference(if (threeD) MIN_ZOOM_3D else 12.0)
-                    m.setMaxPitchPreference(MAX_TILT)
-                    m.setMaxZoomPreference(18.0)
-                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(if (threeD) 15.0 else 14.0).tilt(if (threeD) TILT else 0.0).build()
-                    fun checkFog() {
-                        val area = fog
-                        if (area != null && ExploreLayers.covers(area, m.projection.visibleRegion.latLngBounds)) return
-                        val t = m.cameraPosition.target ?: return
-                        // centro arredondado de 32 em 32: arrastando o mapa, a névoa é refeita a cada ~1,3 km, não a cada quadro
-                        val next = snap(ExploreGrid.row(t.latitude)) to snap(ExploreGrid.col(t.longitude))
-                        if (area == null || next != fogCenter) fogCenter = next
-                    }
-                    // na hora que a câmera se mexe, não só quando para: a névoa nova já vai sendo feita
-                    m.addOnCameraMoveListener { checkFog(); bearing = m.cameraPosition.bearing }
-                    m.addOnCameraIdleListener { checkFog(); cameraTick++ }
-                    m.addOnMapClickListener { p ->
-                        val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(p), ExploreLayers.LAYER_HOTSPOTS)
-                            .firstNotNullOfOrNull { f -> f.getStringProperty("id") }
-                        if (hit != null) { currentOnSelectHotspot(hit); return@addOnMapClickListener true }
-                        currentOnSelect(currentSummary.districts.firstOrNull { it.district.contains(p.latitude, p.longitude) }?.district?.id)
-                        true
-                    }
-                    map = m
-                }
-            }
-        }, modifier = Modifier.fillMaxSize())
-
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
-        ) {
-            CompassButton(bearing, following = following) {
-                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
-            }
-            // 3D inclinado (cutscene) ou 2D chapado, como no mapa do HOJE
-            Box(
-                Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
-                    .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (threeD) "2D" else "3D", style = Walkerias.pixel.copy(fontSize = 12.sp)) }
-            if (here != null) {
-                RecenterButton(active = false) {
-                    map?.go(CameraUpdateFactory.newCameraPosition(
-                        CameraPosition.Builder().target(here).zoom(if (threeD) 16.0 else 15.5).tilt(if (threeD) TILT else 0.0).build()
-                    ), animateCamera)
-                }
-            }
-        }
-    }
-
-    // Liga/desliga o 3D sem recriar o mapa: inclina a câmera e troca o estilo (prédios).
-    // Modo bússola: a frente do mapa vai para onde o celular aponta.
-    val heading by rememberHeading(following, here)
-    LaunchedEffect(map, heading) {
-        val m = map ?: return@LaunchedEffect
-        val h = heading ?: return@LaunchedEffect
-        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
-    }
-
-    // "você está aqui"
-    LaunchedEffect(style, here) {
-        val s = style ?: return@LaunchedEffect
-        HereLayer.update(s, here)
-    }
-
-    LaunchedEffect(map, threeD) {
-        val m = map ?: return@LaunchedEffect
-        m.uiSettings.isTiltGesturesEnabled = threeD
-        m.setMinZoomPreference(if (threeD) MIN_ZOOM_3D else 12.0)
-        val cam = m.cameraPosition
-        val want = if (threeD) TILT else 0.0
-        if (cam.tilt != want) {
-            m.go(CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder(cam).tilt(want).zoom(if (threeD) maxOf(cam.zoom, MIN_ZOOM_3D) else cam.zoom).build()
-            ), animateCamera)
-        }
-    }
-
-    LaunchedEffect(map, streetNames, autoZoom, threeD) {
-        val m = map ?: return@LaunchedEffect
-        style = null
+    ExploreMapHost(
+        state = state, start = start, camera = REGIONS_CAMERA, threeD = threeD, onToggle3d = onToggle3d,
+        here = here, animateCamera = Effect.CAMERA in effects, autoZoom = autoZoom, streetNames = streetNames,
+        modifier = modifier,
+        onReady = { m ->
+            // na hora que a câmera se mexe, não só quando para: a névoa nova já vai sendo feita
+            m.addOnCameraMoveListener { checkFog(m) }
+            m.addOnCameraIdleListener { checkFog(m) }
+        },
         // 3D: prédios em qualquer zoom de cidade; a névoa fica por cima deles e só a parte liberada aparece
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames))) { s ->
-            ExploreLayers.install(s, density, start)
-            HereLayer.install(s)
-            fog = null
-            style = s
-            m.triggerRepaint()
+        onInstall = { s -> ExploreLayers.install(s, density, start); fog = null },
+        onStyleReady = { _, m ->
             val t = m.cameraPosition.target ?: start
             fogCenter = snap(ExploreGrid.row(t.latitude)) to snap(ExploreGrid.col(t.longitude))
-            cameraTick++
-        }
-    }
+        },
+        onClick = { m, p ->
+            val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(p), ExploreLayers.LAYER_HOTSPOTS)
+                .firstNotNullOfOrNull { f -> f.getStringProperty("id") }
+            if (hit != null) onSelectHotspot(hit)
+            else onSelect(currentSummary.districts.firstOrNull { it.district.contains(p.latitude, p.longitude) }?.district?.id)
+        },
+    )
 
     // Névoa: refaz quando a câmera chega perto da borda da imagem, quando abrem quadrados novos
     // ou quando os efeitos mudam. Zoom não refaz nada.
-    LaunchedEffect(style, fogCenter, cells, detail, animated) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, fogCenter, cells, detail, animated) {
+        val s = state.style ?: return@LaunchedEffect
         val (r, c) = fogCenter ?: return@LaunchedEffect
         val img = withContext(Dispatchers.Default) { ExploreLayers.computeFog(r, c, cells, detail, animated) }
         // trocar 2D/3D recarrega o estilo: o antigo não pode mais ser usado (crasha)
@@ -559,8 +426,8 @@ private fun ExploreMap(
     }
 
     // Nuvens: as duas camadas se alternam num ciclo de ~7 s.
-    LaunchedEffect(style, animated) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, animated) {
+        val s = state.style ?: return@LaunchedEffect
         if (!animated) return@LaunchedEffect
         val t0 = System.nanoTime()
         while (true) {
@@ -571,11 +438,11 @@ private fun ExploreMap(
     }
 
     // Bairros: limites, ◇ e textos.
-    LaunchedEffect(style, summary, selected) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, summary, selected) {
+        val s = state.style ?: return@LaunchedEffect
         val labels = summary.districts.map { d ->
             when (d.state) {
-                DistrictState.VISITED -> ExploreLayers.Label(d.district, "${d.district.name.uppercase()}\n${d.pct}% · ${d.level.label}", "explore-sq", "#EDEDED", 0)
+                DistrictState.VISITED -> ExploreLayers.Label(d.district, "${d.district.name.uppercase()}\n${d.pct}% · ${d.level.label}", "explore-sq", MapColors.TEXT, 0)
                 DistrictState.PASSED -> ExploreLayers.Label(d.district, "${d.district.name.uppercase()}\nDE PASSAGEM", "explore-dia-half", ExploreLayers.YELLOW, 1)
                 DistrictState.NOT_VISITED -> ExploreLayers.Label(d.district, "${d.district.name.uppercase()}\nNÃO VISITADO", "explore-dia-empty", ExploreLayers.YELLOW, 2)
             }
@@ -585,8 +452,8 @@ private fun ExploreMap(
     }
 
     // Hotspots dos bairros abertos.
-    LaunchedEffect(style, hotspots) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, hotspots) {
+        val s = state.style ?: return@LaunchedEffect
         if (!s.isFullyLoaded) return@LaunchedEffect
         ExploreLayers.updateHotspots(s, hotspots.map { v ->
             ExploreLayers.HotspotMark(v.hotspot.id, v.hotspot.name, v.hotspot.lat, v.hotspot.lon, v.checked, v.hotspot.major)
@@ -594,12 +461,12 @@ private fun ExploreMap(
     }
 
     // Pontos andando a esmo dentro da névoa (na parte que está na tela).
-    LaunchedEffect(style, fog, cameraTick, dots) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, fog, state.cameraTick, dots) {
+        val s = state.style ?: return@LaunchedEffect
         if (!s.isFullyLoaded) return@LaunchedEffect
         if (!dots) { ExploreLayers.clearDots(s); return@LaunchedEffect }
         val area = fog ?: return@LaunchedEffect
-        val bounds = map?.projection?.visibleRegion?.latLngBounds ?: return@LaunchedEffect
+        val bounds = state.map?.projection?.visibleRegion?.latLngBounds ?: return@LaunchedEffect
         val walkers = ExploreLayers.spawn(area, bounds, 60)
         while (true) {
             if (!s.isFullyLoaded) break
@@ -608,11 +475,5 @@ private fun ExploreMap(
         }
     }
 }
-
-/** Inclinação do 3D (cutscene). */
-private const val TILT = 55.0
-private const val MAX_TILT = 60.0
-/** No 3D o horizonte vai longe: zoom mínimo maior para a névoa (25 km) cobrir a tela toda. */
-private const val MIN_ZOOM_3D = 13.5
 
 private fun snap(v: Int) = Math.floorDiv(v, 32) * 32 + 16
