@@ -150,11 +150,13 @@ class CityDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     companion object {
         const val KIND = "kind"
 
-        /** "239 pontos e 9 linhas de ônibus (2 incompletas no OSM ficaram de fora)". */
+        /** "239 pontos e 11 linhas de ônibus do OpenStreetMap (2 incompletas, com aviso)". */
         fun busText(osm: OsmBusCity): String {
-            val lines = osm.patterns.map { it.code }.distinct().size
+            val byCode = osm.patterns.groupBy { it.code }
+            val lines = byCode.size
+            val inc = byCode.count { (_, ps) -> ps.all { it.incomplete } }
             return "${osm.stops.size} pontos e $lines linha${if (lines == 1) "" else "s"} de ônibus do OpenStreetMap" +
-                if (osm.skipped.isNotEmpty()) " (${osm.skipped.size} incompleta${if (osm.skipped.size == 1) "" else "s"} no OpenStreetMap ficou de fora)" else ""
+                if (inc > 0) " ($inc incompleta${if (inc == 1) "" else "s"}, com aviso)" else ""
         }
     }
 }

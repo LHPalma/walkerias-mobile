@@ -284,4 +284,21 @@ class BusTest {
         val r = Bus.resolve(twoWay, tripAt(290.0, 1510.0), BusChoice("100-10-0", up.from, up.to), emptySet()) as BusResolution.Ride
         assertEquals(setOf(1, 5), Bus.credit(twoWay, r).first)
     }
+
+    @Test fun linhaIncompletaNaoEntraNoAutomaticoMasApareceNaBuscaComAviso() {
+        val inc = BusNetwork("Teste", "teste", "2026-11-29", stops, listOf(
+            pattern("100-10-0", "100-10", listOf(0, 1, 2, 3, 4, 5, 6)).let {
+                BusPattern("osm:r9", "SCS-9", "Linha SCS-9", "", "", it.stops, it.k, it.lat, it.lon, incomplete = true)
+            },
+        ))
+        val (t, segs) = ride(1200.0, mode = Modes.BUS, walks = true)
+        val trip = Bus.trips(inc, t.day, t.points, segs).single()
+        assertTrue(trip.candidates.isEmpty()) // vai para a confirmar sem candidata
+        val hit = BusLineSearch.search(inc, "scs").single()
+        assertTrue(hit.incomplete)
+        val withEnds = trip.copy(startLat = lat(0.0), startLon = lon0, endLat = lat(1200.0), endLon = lon0)
+        val fit = BusLineSearch.fit(inc, "SCS-9", withEnds)!!
+        assertEquals(listOf(0, 4), listOf(fit.from, fit.to))
+        assertTrue(inc.bare(0)) // ponto só de linha incompleta conta como solto
+    }
 }

@@ -25,6 +25,12 @@ class BusPattern(
     val k: IntArray,
     val lat: DoubleArray,
     val lon: DoubleArray,
+    /**
+     * Linha incompleta no OpenStreetMap (caminho com buraco, pontos fora do caminho ou poucos
+     * pontos): o desenho é só a ligação dos pontos em ordem. Não entra no reconhecimento
+     * automático; aparece na busca, com aviso, para você associar a viagem.
+     */
+    val incomplete: Boolean = false,
 ) {
     val hops get() = stops.size - 1
 
@@ -89,8 +95,8 @@ class BusNetwork(
     /** Viagens-padrão agrupadas pelo código da linha (os dois sentidos juntos). */
     val lines: Map<String, List<Int>> by lazy { patterns.indices.groupBy { patterns[it].code } }
 
-    /** Ponto sem nenhuma linha conhecida (veio do OpenStreetMap, sem GTFS). */
-    fun bare(stop: Int) = byStop[stop].isEmpty()
+    /** Ponto sem nenhuma linha completa conhecida (veio do OpenStreetMap, sem GTFS). */
+    fun bare(stop: Int) = byStop[stop].none { !patterns[it.first].incomplete }
 
     companion object {
         const val CELL_M = 150.0
@@ -132,7 +138,7 @@ class BusNetwork(
                     if (patterns.any { it.id == p.id }) continue
                     // linha que o pacote (GTFS) já tem, cadastrada também no OSM: fica a do pacote
                     if (base?.lines?.containsKey(p.code) == true) continue
-                    patterns += BusPattern(p.id, p.code, p.name, p.headsign, p.color, IntArray(p.stops.size) { map[p.stops[it]] }, p.k, p.lat, p.lon)
+                    patterns += BusPattern(p.id, p.code, p.name, p.headsign, p.color, IntArray(p.stops.size) { map[p.stops[it]] }, p.k, p.lat, p.lon, p.incomplete)
                 }
             }
             return BusNetwork(
@@ -255,7 +261,10 @@ object Bus {
             // (viagem-padrão) -> melhor (de, até, quanto bate, distância das pontas)
             val best = HashMap<Int, Pair<BusCandidate, Double>>()
             val alightByPattern = HashMap<Int, MutableList<Pair<Int, Double>>>()
-            for ((s, d) in alightNear) for ((p, pos) in net.byStop[s]) alightByPattern.getOrPut(p) { ArrayList() } += pos to d
+            for ((s, d) in alightNear) for ((p, pos) in net.byStop[s]) {
+                if (net.patterns[p].incomplete) continue // sem caminho confiável: só pela busca
+                alightByPattern.getOrPut(p) { ArrayList() } += pos to d
+            }
             for ((s, dB) in boardNear) for ((p, from) in net.byStop[s]) {
                 val ends2 = alightByPattern[p] ?: continue
                 for ((to, dA) in ends2) {
@@ -369,6 +378,8 @@ data class BusLineHit(
     val nearEndM: Double? = null,
     /** A viagem encaixa nela (sentido certo, embarque antes da descida). */
     val fits: Boolean = false,
+    /** Todas as viagens-padrão dela estão incompletas no OpenStreetMap. */
+    val incomplete: Boolean = false,
 )
 
 /** Busca de linhas pelo código ou nome, com as que passam perto da viagem primeiro. */
@@ -401,7 +412,7 @@ object BusLineSearch {
             if (words.isNotEmpty() && !words.all { it in text }) return@mapNotNull null
             if (words.isEmpty() && code !in ns && code !in ne) return@mapNotNull null
             val fits = trip != null && code in ns && code in ne && fit(net, code, trip) != null
-            BusLineHit(code, name, pats, ns[code], ne[code], fits)
+            BusLineHit(code, name, pats, ns[code], ne[code], fits, pats.all { net.patterns[it].incomplete })
         }
         return hits.sortedWith(
             compareBy<BusLineHit> { if (it.fits) 0 else if (it.nearStartM != null && it.nearEndM != null) 1 else if (it.nearStartM != null || it.nearEndM != null) 2 else 3 }
@@ -481,6 +492,8 @@ data class BusLineView(
     val hopsTotal: Int,
     val boarded: Int,
     val lastMillis: Long?,
+    /** A linha veio incompleta do OpenStreetMap. */
+    val incomplete: Boolean = false,
 )
 
 /** Placar da coleção de ônibus. */
@@ -521,6 +534,7 @@ data class BusSummary(
                 hopsDone = done.size, hopsTotal = hopKeys.size,
                 boarded = stopSet.count { states[it] == BusStopState.BOARDED },
                 lastMillis = done.maxOfOrNull { hops.getValue(it) },
+                incomplete = net.patterns[main].incomplete,
             )
         }.sortedByDescending { it.lastMillis ?: 0L }
     }

@@ -10,9 +10,10 @@ class OsmBusCity(val stops: List<BusStop>, val patterns: List<BusPattern>, val s
 
 /**
  * Ônibus de uma cidade no OpenStreetMap: os pontos da área e as linhas (relações `route=bus`)
- * que passam por eles. Uma linha só entra se estiver completa: caminho contínuo, pontos em
- * ordem e todos colados no caminho. As incompletas ficam de fora (os pontos delas entram
- * soltos, e as viagens por lá vão para "a confirmar").
+ * que passam por eles. Linha completa (caminho contínuo, pontos em ordem e todos colados no
+ * caminho) entra como as do GTFS. Linha incompleta entra marcada ([BusPattern.incomplete]),
+ * com o desenho ligando os pontos em ordem: só para a busca, com aviso. Linha com menos de 2
+ * pontos fica de fora (não há o que coletar).
  */
 object OverpassBus {
     /** Folga para emendar um caminho no outro. */
@@ -85,27 +86,29 @@ object OverpassBus {
                 }
             }
             val seq = (platforms.ifEmpty { stopsRole }).fold(ArrayList<Node>()) { acc, n -> if (acc.lastOrNull()?.id != n.id) acc += n; acc }
+            if (seq.size < 2) { skipped += label; continue }
             val line = chain(wayList)
-            if (seq.size < MIN_STOPS || line == null) { skipped += label; continue }
-            val (la, lo) = line
-            val k = Placement.place(seq.map { it.lat to it.lon }, la, lo)
-            if (k == null) { skipped += label; continue }
+            val placed = line?.let { (la, lo) -> Placement.place(seq.map { it.lat to it.lon }, la, lo) }
+            val incomplete = line == null || placed == null || seq.size < MIN_STOPS
+            val la = if (incomplete) DoubleArray(seq.size) { seq[it].lat } else line!!.first
+            val lo = if (incomplete) DoubleArray(seq.size) { seq[it].lon } else line!!.second
+            val k = if (incomplete) IntArray(seq.size) { minOf(it, seq.size - 2) } else placed!!
             built += BusPatternDraft(
                 id = "osm:r${r.getLong("id")}", code = code, name = tags?.optString("name")?.takeIf { it.isNotBlank() } ?: code,
                 headsign = tags?.optString("to").orEmpty(), color = tags?.optString("colour").orEmpty().removePrefix("#"),
-                stops = seq.map { stopOf(it) }, k = k, lat = la, lon = lo,
+                stops = seq.map { stopOf(it) }, k = k, lat = la, lon = lo, incomplete = incomplete,
             )
         }
         val list = stops.values.toList()
         val index = list.withIndex().associate { it.value.id to it.index }
         return OsmBusCity(list, built.map { d ->
-            BusPattern(d.id, d.code, d.name, d.headsign, d.color, d.stops.map { index.getValue(it.id) }.toIntArray(), d.k, d.lat, d.lon)
+            BusPattern(d.id, d.code, d.name, d.headsign, d.color, d.stops.map { index.getValue(it.id) }.toIntArray(), d.k, d.lat, d.lon, d.incomplete)
         }, skipped)
     }
 
     private class BusPatternDraft(
         val id: String, val code: String, val name: String, val headsign: String, val color: String,
-        val stops: List<BusStop>, val k: IntArray, val lat: DoubleArray, val lon: DoubleArray,
+        val stops: List<BusStop>, val k: IntArray, val lat: DoubleArray, val lon: DoubleArray, val incomplete: Boolean,
     )
 
     /**

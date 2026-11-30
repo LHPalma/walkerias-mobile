@@ -118,10 +118,11 @@ private fun CityCard(c: CityView, onStreets: () -> Unit, onBus: () -> Unit) {
         Info(
             "ÔNIBUS",
             when {
-                c.busLines && c.busStops != null -> "linhas da SPTrans (no app) e mais ${c.osmLines} linhas do OpenStreetMap (EMTU e outras)"
+                c.busLines && c.busStops != null -> "linhas da SPTrans (no app) e mais ${c.osmLines} linhas do OpenStreetMap (EMTU e outras)" +
+                    if (c.osmIncomplete > 0) "; ${c.osmIncomplete} incompleta${if (c.osmIncomplete == 1) "" else "s"}, com aviso" else ""
                 c.busLines -> "linhas e pontos da SPTrans (no app); as outras linhas (EMTU) ainda não baixaram"
                 c.busStops != null -> "${c.busStops} pontos e ${c.osmLines} linhas (OpenStreetMap)" +
-                    if (c.osmSkipped > 0) "; ${c.osmSkipped} incompleta${if (c.osmSkipped == 1) "" else "s"} ficou de fora" else ""
+                    if (c.osmIncomplete > 0) "; ${c.osmIncomplete} incompleta${if (c.osmIncomplete == 1) "" else "s"}, com aviso" else ""
                 else -> "ainda não baixado"
             },
         )

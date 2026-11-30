@@ -388,6 +388,7 @@ private fun LineRow(l: BusLineView, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(l.name, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
                 Text("${l.boarded} embarques/desembarques · ${l.stopsDone - l.boarded} outros", style = Walkerias.small)
+                if (l.incomplete) IncompleteNote()
             }
             l.lastMillis?.let { Spacer(Modifier.width(8.dp)); Text(at(it).format(DAY), style = Walkerias.small.copy(fontSize = 10.sp)) }
         }
@@ -410,6 +411,16 @@ private fun LineRow(l: BusLineView, onClick: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Walkerias.LineSoft))
+}
+
+/** Aviso de linha incompleta no OpenStreetMap. */
+@Composable
+private fun IncompleteNote() {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+        Text("INCOMPLETA", style = Walkerias.pixel.copy(fontSize = 8.sp, color = Walkerias.Bg), modifier = Modifier.background(Walkerias.Yellow).padding(horizontal = 4.dp, vertical = 1.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("no OpenStreetMap: caminho aproximado", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
+    }
 }
 
 /** Linha que você nomeou em "outro ônibus" (o app não tem o desenho dela). */
@@ -674,6 +685,7 @@ private fun BusLineSearchView(
                         Text(h.name, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
                         val near = listOfNotNull(h.nearStartM?.let { "${it.toInt()} m do começo" }, h.nearEndM?.let { "${it.toInt()} m do fim" })
                         if (near.isNotEmpty()) Text("passa a " + near.joinToString(" e "), style = Walkerias.small.copy(color = Walkerias.Yellow))
+                        if (h.incomplete) IncompleteNote()
                     }
                 }
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Walkerias.LineSoft))
@@ -705,6 +717,10 @@ private fun BusLineSearchView(
                     val pat = net.patterns[f.pattern]
                     val (ends, passed, hops) = Bus.credit(net, BusResolution.Ride(f, auto = false))
                     Text("${pat.code} → ${pat.headsign.ifBlank { pat.name }}", style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold))
+                    if (pat.incomplete) Text(
+                        "Linha incompleta no OpenStreetMap: o caminho é aproximado e a lista de pontos pode ter falhas. Confira o embarque e a descida.",
+                        style = Walkerias.small.copy(color = Walkerias.Yellow, lineHeight = 16.sp),
+                    )
                     Text("Embarque: ${net.stops[pat.stops[f.from]].name}\nDescida: ${net.stops[pat.stops[f.to]].name}", style = Walkerias.small.copy(color = Walkerias.TextSoft, lineHeight = 16.sp))
                     Text("${ends.size + passed.size} pontos e ${hops.size} trechos", style = Walkerias.small)
                     Btn(if (busy) "AGUARDE…" else "CONFIRMAR ESSA LINHA", Modifier.fillMaxWidth(), primary = true, enabled = !busy) {

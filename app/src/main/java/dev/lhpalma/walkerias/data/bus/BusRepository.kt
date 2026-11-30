@@ -152,13 +152,14 @@ object BusCodec {
         val ls = JSONArray()
         patterns.forEach { p ->
             ls.put(JSONObject().put("id", p.id).put("c", p.code).put("n", p.name).put("h", p.headsign).put("col", p.color)
-                .put("s", JSONArray(p.stops.toList())).put("k", JSONArray(p.k.toList())).put("p", encodePolyline(p.lat, p.lon)))
+                .put("s", JSONArray(p.stops.toList())).put("k", JSONArray(p.k.toList())).put("p", encodePolyline(p.lat, p.lon))
+                .apply { if (p.incomplete) put("inc", 1) })
         }
         return JSONObject().put("v", 1).put("city", city).put("source", source).put("built", built)
             .put("stops", st).put("lines", ls).put("skipped", JSONArray(skipped)).toString()
     }
 
-    /** Linhas que vieram incompletas do OSM (só para mostrar). */
+    /** Linhas do OSM que ficaram de fora por não terem pontos suficientes (só para mostrar). */
     fun skipped(text: String): List<String> = JSONObject(text).optJSONArray("skipped")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
 
     /** Polyline do Google com precisão 1e5. */
@@ -191,7 +192,7 @@ object BusCodec {
             BusPattern(
                 id = l.getString("id"), code = l.getString("c"), name = l.getString("n"), headsign = l.optString("h"),
                 color = l.optString("col"), stops = IntArray(s.length()) { s.getInt(it) }, k = IntArray(k.length()) { k.getInt(it) },
-                lat = la, lon = lo,
+                lat = la, lon = lo, incomplete = l.optInt("inc", 0) == 1,
             )
         }
         return BusNetwork(o.optString("city"), o.optString("source"), o.optString("built"), stops, patterns)
@@ -294,13 +295,6 @@ object BusRepository {
             CityRepository.downloadBus(context, s, wifiOnly = wifi, quiet = true)
         }
     }
-
-    /** Linhas incompletas no OSM de uma cidade baixada (área -> nomes). */
-    fun skipped(context: Context): Map<Long, List<String>> =
-        File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
-            val area = f.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
-            runCatching { area to BusCodec.skipped(f.readText()) }.getOrNull()
-        }.toMap()
 
     /**
      * Baixa os ônibus de uma cidade do OpenStreetMap (pontos e as linhas completas), junta à
