@@ -39,7 +39,8 @@ import dev.lhpalma.walkerias.ui.theme.Walkerias
 
 /**
  * CIDADES (nos Ajustes): buscar uma cidade e baixar bairros, ruas e pontos de ônibus dela sem
- * estar lá. Tudo vem do OpenStreetMap; São Paulo já vem no app com as linhas da SPTrans.
+ * estar lá. Tudo vem do OpenStreetMap (as linhas de ônibus completas entram como as da
+ * SPTrans); São Paulo já vem no app com as linhas da SPTrans.
  */
 @Composable
 fun CitiesScreen(
@@ -118,7 +119,8 @@ private fun CityCard(c: CityView, onStreets: () -> Unit, onBus: () -> Unit) {
             "ÔNIBUS",
             when {
                 c.busLines -> "linhas e pontos da SPTrans (no app)"
-                c.busStops != null -> "${c.busStops} pontos (OpenStreetMap, sem linhas)"
+                c.busStops != null -> "${c.busStops} pontos e ${c.osmLines} linhas (OpenStreetMap)" +
+                    if (c.osmSkipped > 0) "; ${c.osmSkipped} incompleta${if (c.osmSkipped == 1) "" else "s"} ficou de fora" else ""
                 else -> "ainda não baixado"
             },
         )

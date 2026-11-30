@@ -26,6 +26,9 @@ data class CityView(
     val busLines: Boolean,
     /** Pontos de ônibus baixados do OSM (null = ainda não). */
     val busStops: Int?,
+    /** Linhas completas do OSM e as incompletas que ficaram de fora. */
+    val osmLines: Int = 0,
+    val osmSkipped: Int = 0,
 )
 
 data class CitySearch(val query: String = "", val busy: Boolean = false, val results: List<CitySearchResult> = emptyList(), val error: String? = null)
@@ -35,13 +38,16 @@ class CitiesViewModel(application: Application) : AndroidViewModel(application) 
     private val ctx = application
 
     val cities: StateFlow<List<CityView>> = combine(RegionRepository.index, StreetRepository.sets, BusRepository.network) { index, streets, _ ->
-        val bus = BusRepository.downloaded(ctx).associate { (area, n) -> area to n.stops.size }
+        val bus = BusRepository.downloaded(ctx).associate { (area, n) -> area to (n.stops.size to n.patterns.map { it.code }.distinct().size) }
+        val skipped = BusRepository.skipped(ctx)
         index.sets.map { s ->
             CityView(
                 set = s,
                 streetsDone = s.districts.count { it.id in streets },
                 busLines = s.osmAreaId == RegionRepository.embeddedAreaId,
-                busStops = bus[s.osmAreaId],
+                busStops = bus[s.osmAreaId]?.first,
+                osmLines = bus[s.osmAreaId]?.second ?: 0,
+                osmSkipped = skipped[s.osmAreaId]?.size ?: 0,
             )
         }.sortedWith(compareByDescending<CityView> { it.busLines }.thenBy { it.set.city })
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
