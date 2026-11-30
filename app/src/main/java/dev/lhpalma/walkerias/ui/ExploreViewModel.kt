@@ -74,8 +74,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
 
     /** Coleção de ônibus. */
     val bus: StateFlow<BusSummary> = combine(
-        BusRepository.network, busDao.observeStops(), busDao.observeCheckIns(), busDao.observeHops(), busDao.observePending(),
-    ) { net, stops, checks, hops, pending -> Summaries.bus(net, stops, checks, hops, pending) }
+        BusRepository.network, busDao.observeStops(), busDao.observeCheckIns(), busDao.observeHops(),
+        combine(busDao.observePending(), busDao.observeLabels()) { p, l -> p to l },
+    ) { net, stops, checks, hops, (pending, labels) -> Summaries.bus(net, stops, checks, hops, pending, labels) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BusSummary.EMPTY)
 

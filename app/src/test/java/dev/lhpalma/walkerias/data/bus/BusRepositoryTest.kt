@@ -9,6 +9,7 @@ import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.Summaries
 import dev.lhpalma.walkerias.data.TrackDatabase
 import dev.lhpalma.walkerias.domain.Modes
+import dev.lhpalma.walkerias.domain.bus.BusCustomLine
 import dev.lhpalma.walkerias.domain.bus.BusNetwork
 import dev.lhpalma.walkerias.domain.bus.BusPattern
 import dev.lhpalma.walkerias.domain.bus.BusStop
@@ -59,7 +60,7 @@ class BusRepositoryTest {
     }
 
     private suspend fun summary() = db.busDao().let { d ->
-        Summaries.bus(net, d.stops(), d.observeCheckIns().first(), d.hops(), d.observePending().first())
+        Summaries.bus(net, d.stops(), d.observeCheckIns().first(), d.hops(), d.observePending().first(), d.observeLabels().first())
     }
 
     @Test fun viagemCertaColetaPontosETrechos() = runTest {
@@ -81,12 +82,14 @@ class BusRepositoryTest {
         assertEquals(BusStopState.PENDING, s.state(0))
         assertEquals(0, s.collected)
         // resposta "outro ônibus": só embarque e desembarque
-        db.busDao().upsertDecision(BusDecision(start, day, "other", -1, -1, "s0", "s4", Modes.VEHICLE, false, 1))
+        db.busDao().upsertDecision(BusDecision(start, day, "other", -1, -1, "s0", "s4", Modes.VEHICLE, false, 1, label = "454 EMTU"))
         DayProcessor.process(db, DistrictIndex.EMPTY, day, vehicles = false)
         s = summary()
         assertTrue(s.pending.isEmpty())
         assertEquals(2, s.collected)
         assertTrue(s.lines.isEmpty())
+        // a linha digitada aparece na coleção como linha registrada por você
+        assertEquals(listOf(BusCustomLine("454 EMTU", trips = 1, stops = 2, lastMillis = start)), s.custom)
     }
 
     @Test fun refazerMantemRespostasECheckIns() = runTest {
@@ -102,5 +105,12 @@ class BusRepositoryTest {
         assertEquals(5, again.collected)
         DayProcessor.rebuildStage(db, DayProcessor.BusStage)
         assertEquals(once.states, summary().states)
+    }
+
+    @Test fun pendenteComUmaPontaSoSobreviveAoBanco() = runTest {
+        val p = BusPending(1, 2, 3, 1200.0, Modes.BUS, "s3", "", false, 10.0, "")
+        val trip = BusCodec.tripOf(net, p)!!
+        assertEquals(3, trip.board); assertEquals(null, trip.alight)
+        assertEquals(null, BusCodec.tripOf(net, p.copy(board = "")))
     }
 }

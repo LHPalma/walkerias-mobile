@@ -165,15 +165,33 @@ class BusTest {
         val (n, trip) = bareRide(Modes.VEHICLE, withLoose)
         trip!!
         assertTrue(trip.candidates.isEmpty())
-        assertEquals("osm:1", n.stops[trip.board].id); assertEquals("osm:2", n.stops[trip.alight].id)
+        assertEquals("osm:1", n.stops[trip.board!!].id); assertEquals("osm:2", n.stops[trip.alight!!].id)
         assertEquals(BusResolution.Pending, Bus.resolve(n, trip, null, emptySet()))
         assertEquals(setOf(trip.board, trip.alight), Bus.credit(n, Bus.resolve(n, trip, BusChoice(BusChoice.OTHER), emptySet())).first)
     }
 
-    @Test fun onibusCorrigidoAMaoContaSemLinha() {
+    @Test fun onibusCorrigidoAMaoSemLinhaPerguntaQualFoi() {
         val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to only(loose)))!!
         val (n, trip) = bareRide(Modes.BUS, withLoose)
-        assertTrue(Bus.resolve(n, trip!!, null, emptySet()) is BusResolution.Other)
+        assertEquals(BusResolution.Pending, Bus.resolve(n, trip!!, null, emptySet()))
+        val other = Bus.resolve(n, trip, BusChoice(BusChoice.OTHER, label = "454 EMTU"), emptySet())
+        assertEquals(2, Bus.credit(n, other).first.size)
+    }
+
+    @Test fun onibusCorrigidoAMaoLongeDePontoConhecidoAindaVaiParaAConfirmar() {
+        // de s6 (1800 m) até 3000 m, onde não há ponto nenhum: só a ponta de cima tem ponto
+        val t = Track()
+        t.at(); t.north(1800.0, steps = 30, stepSeconds = 10)
+        val w = t.now
+        t.north(1200.0, steps = 20, stepSeconds = 15)
+        val segs = listOf(seg(t, t.points.first().timestamp, w, 1800.0, Modes.WALKING), seg(t, w + 1, t.now, 1200.0, Modes.BUS))
+        val trip = Bus.trips(net, t.day, t.points, segs).single { it.distanceM == 1200.0 }
+        assertEquals(6, trip.board); assertEquals(null, trip.alight)
+        assertEquals(BusResolution.Pending, Bus.resolve(net, trip, null, emptySet()))
+        assertEquals(setOf(6), Bus.credit(net, Bus.resolve(net, trip, BusChoice(BusChoice.OTHER), emptySet())).first)
+        // o mesmo trecho como veículo genérico não pergunta nada (poderia ser carro)
+        val car = listOf(segs[0], segs[1].copy(mode = Modes.VEHICLE))
+        assertTrue(Bus.trips(net, t.day, t.points, car).none { it.distanceM == 1200.0 })
     }
 
     @Test fun pontoComLinhaQueNaoBateNaoPerguntaSemLinha() {
@@ -212,5 +230,75 @@ class BusTest {
         assertEquals(6, p.stops[0]) // s6
         assertEquals(listOf("osm:1", "osm:2"), listOf(merged.stops[p.stops[1]].id, merged.stops[p.stops[2]].id))
         assertTrue(!merged.bare(merged.stopIndex.getValue("osm:1")))
+    }
+
+    @Test fun linhaDoOsmQueOPacoteJaTemFicaADoPacote() {
+        val st = loose
+        val la = st.map { it.lat }.toDoubleArray(); val lo = st.map { it.lon }.toDoubleArray()
+        val osm = BusNetwork("SP", "", "", st, listOf(
+            BusPattern("osm:r5", "100-10", "Linha 100 (OSM)", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+            BusPattern("osm:r6", "454", "EMTU 454", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+        ))
+        val merged = BusNetwork.merge(net, listOf("SP: OSM" to osm))!!
+        assertEquals(listOf("100-10-0", "200-10-0", "osm:r6"), merged.patterns.map { it.id })
+    }
+
+    // ---- busca de linhas
+
+    private val twoWay = BusNetwork("Teste", "teste", "2026-11-29", stops, listOf(
+        pattern("100-10-0", "100-10", listOf(0, 1, 2, 3, 4, 5, 6)),
+        pattern("100-10-1", "100-10", listOf(6, 5, 4, 3, 2, 1, 0)),
+        pattern("200-10-0", "200-10", listOf(0, 1, 2, 7, 8)),
+    ))
+
+    private fun tripAt(fromN: Double, toN: Double) = BusTrip(
+        1, 0, 1, 1000.0, Modes.BUS, null, null, emptyList(), false, 0.0,
+        startLat = lat(fromN), startLon = lon0, endLat = lat(toN), endLon = lon0,
+    )
+
+    @Test fun buscaPorNumeroENomeSemAcento() {
+        assertEquals(listOf("100-10"), BusLineSearch.search(twoWay, "100").map { it.code })
+        assertEquals(listOf("100-10", "200-10"), BusLineSearch.search(twoWay, "linha").map { it.code })
+        val withAccent = BusNetwork("T", "", "", stops, listOf(BusPattern("p", "454", "Estr. das Lágrimas - Centro", "", "", intArrayOf(0, 1), intArrayOf(0, 0), doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 0.0))))
+        assertEquals(1, BusLineSearch.search(withAccent, "lagrimas").size)
+    }
+
+    @Test fun semTextoMostraSoAsLinhasPertoDaViagemComAsDuasPontasPrimeiro() {
+        // de s0 até e1 (leste): a 200 passa nas duas pontas, a 100 só no começo
+        val trip = tripAt(0.0, 600.0).copy(endLon = lon(600.0))
+        val hits = BusLineSearch.search(twoWay, "", trip)
+        assertEquals(listOf("200-10", "100-10"), hits.map { it.code })
+        assertTrue(hits[0].nearEndM != null && hits[1].nearEndM == null)
+        assertTrue(BusLineSearch.search(twoWay, "", null).isEmpty())
+    }
+
+    @Test fun escolherALinhaAchaOSentidoEOsPontos() {
+        val down = BusLineSearch.fit(twoWay, "100-10", tripAt(1510.0, 290.0))!!
+        assertEquals("100-10-1", twoWay.patterns[down.pattern].id) // volta: de s5 até s1
+        assertEquals(listOf(5, 1), listOf(twoWay.patterns[down.pattern].stops[down.from], twoWay.patterns[down.pattern].stops[down.to]))
+        val up = BusLineSearch.fit(twoWay, "100-10", tripAt(290.0, 1510.0))!!
+        assertEquals("100-10-0", twoWay.patterns[up.pattern].id)
+        // a 200 não chega perto de s6
+        assertEquals(null, BusLineSearch.fit(twoWay, "200-10", tripAt(0.0, 1800.0)))
+        // a resposta com a linha achada conta como viagem dela
+        val r = Bus.resolve(twoWay, tripAt(290.0, 1510.0), BusChoice("100-10-0", up.from, up.to), emptySet()) as BusResolution.Ride
+        assertEquals(setOf(1, 5), Bus.credit(twoWay, r).first)
+    }
+
+    @Test fun linhaIncompletaNaoEntraNoAutomaticoMasApareceNaBuscaComAviso() {
+        val inc = BusNetwork("Teste", "teste", "2026-11-29", stops, listOf(
+            pattern("100-10-0", "100-10", listOf(0, 1, 2, 3, 4, 5, 6)).let {
+                BusPattern("osm:r9", "SCS-9", "Linha SCS-9", "", "", it.stops, it.k, it.lat, it.lon, incomplete = true)
+            },
+        ))
+        val (t, segs) = ride(1200.0, mode = Modes.BUS, walks = true)
+        val trip = Bus.trips(inc, t.day, t.points, segs).single()
+        assertTrue(trip.candidates.isEmpty()) // vai para a confirmar sem candidata
+        val hit = BusLineSearch.search(inc, "scs").single()
+        assertTrue(hit.incomplete)
+        val withEnds = trip.copy(startLat = lat(0.0), startLon = lon0, endLat = lat(1200.0), endLon = lon0)
+        val fit = BusLineSearch.fit(inc, "SCS-9", withEnds)!!
+        assertEquals(listOf(0, 4), listOf(fit.from, fit.to))
+        assertTrue(inc.bare(0)) // ponto só de linha incompleta conta como solto
     }
 }

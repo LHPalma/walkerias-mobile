@@ -48,23 +48,28 @@ class OsmBusTest {
         assertTrue(p.lat.toList().zipWithNext().all { (a, b) -> b > a })
         assertTrue(p.k.toList().zipWithNext().all { (a, b) -> b >= a })
         assertTrue(osm.skipped.isEmpty())
+        assertTrue(!p.incomplete)
     }
 
-    @Test fun buracoNoCaminhoDeixaALinhaDeFora() {
+    @Test fun buracoNoCaminhoEntraComoIncompleta() {
         val gap = way(11, 900.0, 700.0, 560.0) // não encosta no primeiro
         val osm = OverpassBus.parse(json(*stops, ways[0], gap, ways[2], rel(100, "SCS-01", listOf(10, 11, 12), listOf(1, 2, 3, 4))))
-        assertTrue(osm.patterns.isEmpty())
-        assertEquals(listOf("SCS-01"), osm.skipped)
-        assertEquals(4, osm.stops.size) // os pontos entram soltos
+        val p = osm.patterns.single()
+        assertTrue(p.incomplete)
+        assertTrue(osm.skipped.isEmpty())
+        // o desenho é a ligação dos pontos em ordem
+        assertEquals(4, p.lat.size)
+        assertEquals(listOf(0, 1, 2, 2), p.k.toList())
     }
 
-    @Test fun pontoLongeDoCaminhoOuPoucosPontosDeixamDeFora() {
+    @Test fun pontoLongeOuPoucosPontosEntramComoIncompletasEUmPontoSoFicaDeFora() {
         val far = JSONObject(node(5, 600.0).toString()).put("lon", lon0 + 200.0 / Geo.M_PER_DEG_LON)
         val osm = OverpassBus.parse(json(*stops, far, *ways,
             rel(100, "LONGE", listOf(10, 11, 12), listOf(1, 5, 3, 4)),
-            rel(101, "CURTA", listOf(10, 11, 12), listOf(1, 4))))
-        assertTrue(osm.patterns.isEmpty())
-        assertEquals(listOf("LONGE", "CURTA"), osm.skipped)
+            rel(101, "CURTA", listOf(10, 11, 12), listOf(1, 4)),
+            rel(102, "UM", listOf(10, 11, 12), listOf(1))))
+        assertEquals(listOf("LONGE" to true, "CURTA" to true), osm.patterns.map { it.code to it.incomplete })
+        assertEquals(listOf("UM"), osm.skipped)
     }
 
     @Test fun rotatoriaEPercorridaAteASaida() {
@@ -90,5 +95,17 @@ class OsmBusTest {
         assertEquals(osm.patterns[0].lat.size, p.lat.size)
         assertEquals(osm.patterns[0].lat.last(), p.lat.last(), 1e-5)
         assertEquals(listOf("SCS-99"), BusCodec.skipped(text))
+        assertTrue(!p.incomplete)
+        val gap = way(11, 900.0, 700.0, 560.0)
+        val inc = OverpassBus.parse(json(*stops, ways[0], gap, ways[2], rel(100, "SCS-01", listOf(10, 11, 12), listOf(1, 2, 3, 4))))
+        assertTrue(BusCodec.decode(BusCodec.encode("X", "OSM", "2026-11-30", inc.stops, inc.patterns)).patterns.single().incomplete)
+    }
+
+    @Test fun emSaoPauloSoAsLinhasDeForaDaSptrans() {
+        val q = OverpassBus.query(3600298285, onlyExtraLines = true)
+        assertTrue(q.contains("[\"network\"!~\"sptrans\",i]"))
+        assertTrue(q.contains("node(r.r)->.n;.n out;")) // só os pontos das linhas, não os 20 mil da cidade
+        assertTrue(!q.contains("(.s;node(r.r);)"))
+        assertTrue(OverpassBus.query(3600298170).contains("(.s;node(r.r);)"))
     }
 }

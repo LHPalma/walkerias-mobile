@@ -3,6 +3,7 @@ package dev.lhpalma.walkerias.data
 import dev.lhpalma.walkerias.data.bus.BusCheckInFirst
 import dev.lhpalma.walkerias.data.bus.BusCodec
 import dev.lhpalma.walkerias.data.bus.BusHopDone
+import dev.lhpalma.walkerias.data.bus.BusLabelRow
 import dev.lhpalma.walkerias.data.bus.BusPending
 import dev.lhpalma.walkerias.data.bus.BusStopVisit
 import dev.lhpalma.walkerias.data.hotspots.HotspotCount
@@ -10,6 +11,7 @@ import dev.lhpalma.walkerias.data.profile.AchievementUnlock
 import dev.lhpalma.walkerias.data.profile.DayFactRow
 import dev.lhpalma.walkerias.data.rail.RailHopDone
 import dev.lhpalma.walkerias.data.rail.RailStationVisit
+import dev.lhpalma.walkerias.domain.bus.BusCustomLine
 import dev.lhpalma.walkerias.domain.bus.BusNetwork
 import dev.lhpalma.walkerias.domain.bus.BusSummary
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
@@ -57,13 +59,18 @@ object Summaries {
         )
 
     /** Coleção de ônibus: pontos, check-ins, trechos e viagens esperando resposta. */
-    fun bus(net: BusNetwork?, stops: List<BusStopVisit>, checkIns: List<BusCheckInFirst>, hops: List<BusHopDone>, pending: List<BusPending>): BusSummary =
+    fun bus(
+        net: BusNetwork?, stops: List<BusStopVisit>, checkIns: List<BusCheckInFirst>, hops: List<BusHopDone>, pending: List<BusPending>,
+        labels: List<BusLabelRow> = emptyList(),
+    ): BusSummary =
         BusSummary.of(
             net,
             stops.associate { it.stop to (it.visitedMillis to it.passedMillis) },
             checkIns.associate { it.stop to it.millis },
             hops.associate { (it.pattern to it.hop) to it.firstMillis },
             if (net == null) emptyList() else pending.mapNotNull { BusCodec.tripOf(net, it) },
+            labels.map { l -> BusCustomLine(l.label, l.trips, l.stops.split(',').filter { it.isNotBlank() }.toSet().size, l.lastMillis) }
+                .sortedByDescending { it.lastMillis },
         )
 
     /** Cada hotspot ganha o bairro onde cai (0 = fora dos bairros conhecidos). */
@@ -122,7 +129,7 @@ object Summaries {
             subwayLines = subwayLines,
             busRideStops = bus.boarded + bus.passed,
             busStops = bus.collected,
-            busLines = bus.lines.size,
+            busLines = bus.lines.size + bus.custom.size,
             spots = checked.size,
             viewpoints = checked.count { it.hotspot.kind == HotspotKind.MIRANTE },
             museums = checked.count { it.hotspot.kind == HotspotKind.MUSEU },
