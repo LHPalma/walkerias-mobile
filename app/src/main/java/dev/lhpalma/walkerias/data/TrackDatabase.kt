@@ -11,6 +11,12 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import dev.lhpalma.walkerias.data.bus.BusCheckInRow
+import dev.lhpalma.walkerias.data.bus.BusDao
+import dev.lhpalma.walkerias.data.bus.BusDecision
+import dev.lhpalma.walkerias.data.bus.BusHopDone
+import dev.lhpalma.walkerias.data.bus.BusPending
+import dev.lhpalma.walkerias.data.bus.BusStopVisit
 import dev.lhpalma.walkerias.data.hotspots.HotspotCheckIn
 import dev.lhpalma.walkerias.data.hotspots.HotspotDao
 import dev.lhpalma.walkerias.data.profile.AchievementUnlock
@@ -90,8 +96,9 @@ interface TrackDao {
 
 @Database(
     entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, HotspotCheckIn::class,
-        RailStationVisit::class, RailHopDone::class, DayFactRow::class, AchievementUnlock::class],
-    version = 8,
+        RailStationVisit::class, RailHopDone::class, DayFactRow::class, AchievementUnlock::class,
+        BusStopVisit::class, BusHopDone::class, BusPending::class, BusDecision::class, BusCheckInRow::class],
+    version = 9,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
     // v4: exploração (quadrados liberados e presença nos bairros).
@@ -99,8 +106,9 @@ interface TrackDao {
     // v6: check-ins nos hotspots.
     // v7: coleção de linhas (estações e trechos).
     // v8: perfil (fatos do dia e conquistas desbloqueadas).
+    // v9: coleção de ônibus (pontos, trechos, a confirmar, respostas e check-ins).
     // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
@@ -109,6 +117,7 @@ abstract class TrackDatabase : RoomDatabase() {
     abstract fun hotspotDao(): HotspotDao
     abstract fun railDao(): RailDao
     abstract fun profileDao(): ProfileDao
+    abstract fun busDao(): BusDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null

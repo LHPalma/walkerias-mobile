@@ -136,7 +136,7 @@ class DayPipelineTest {
         val day = day()
         val seen = mutableListOf<String>()
         DayProcessor.process(db, index, day, vehicles = false) { seen += it.name }
-        assertEquals(listOf("névoa", "ruas", "linhas", "fatos"), seen)
+        assertEquals(listOf("névoa", "ruas", "linhas", "ônibus", "fatos"), seen)
     }
 
     @Test

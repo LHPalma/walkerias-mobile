@@ -2,6 +2,7 @@ package dev.lhpalma.walkerias.data
 
 import android.content.Context
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.bus.BusRepository
 import dev.lhpalma.walkerias.data.profile.ProfileRepository
 import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.data.regions.RegionRepository
@@ -16,7 +17,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Processa um dia gravado em etapas, sempre na mesma ordem: névoa (quadrados e bairros),
- * ruas, linhas e fatos do perfil. Cada etapa sabe aplicar um dia e apagar o que gravou; refazer tudo é apagar
+ * ruas, linhas, ônibus e fatos do perfil. Cada etapa sabe aplicar um dia e apagar o que gravou; refazer tudo é apagar
  * todas as etapas e reaplicar os dias. Uma trava só garante que dois processamentos não se
  * misturem.
  */
@@ -55,6 +56,16 @@ object DayProcessor {
         }
     }
 
+    /** Viagens de ônibus (depois das linhas: trecho que virou trilho não vira ônibus). */
+    object BusStage : Stage {
+        override val name = "ônibus"
+        override suspend fun apply(db: TrackDatabase, index: DistrictIndex, day: Long, ex: DayExploration): GeoPoint? {
+            BusRepository.applyDay(db, day)
+            return null
+        }
+        override suspend fun clear(db: TrackDatabase) = BusRepository.clear(db)
+    }
+
     /** Fatos do dia para o perfil e as conquistas (depois das linhas, que carregam a rede). */
     object Facts : Stage {
         override val name = "fatos"
@@ -66,7 +77,7 @@ object DayProcessor {
     }
 
     /** A ordem das etapas. */
-    val STAGES: List<Stage> = listOf(Fog, Streets, Rail, Facts)
+    val STAGES: List<Stage> = listOf(Fog, Streets, Rail, BusStage, Facts)
 
     private const val PREFS = "explore"
     private val lock = Mutex()
@@ -99,6 +110,20 @@ object DayProcessor {
         return ExploreRepository.days(db).mapNotNull { process(db, index, it, vehicles) }
     }
 
+    /** Refaz uma etapa só (apaga e reaplica todos os dias), por exemplo ao desfazer uma resposta. */
+    suspend fun rebuildStage(db: TrackDatabase, stage: Stage, vehicles: Boolean = false) {
+        withContext(Dispatchers.Default) {
+            lock.withLock {
+                stage.clear(db)
+                for (day in ExploreRepository.days(db)) {
+                    val ex = ExploreRepository.dayOf(db, day, vehicles) ?: continue
+                    if (ex.presence.isEmpty()) continue
+                    stage.apply(db, DistrictIndex.EMPTY, day, ex)
+                }
+            }
+        }
+    }
+
     // ---- com Context (configuração, download de cidade e de ruas) ----
 
     /** Carrega os dados de bairros, ruas e linhas, processa o dia e pede o que faltar baixar. */
@@ -106,6 +131,7 @@ object DayProcessor {
         val index = RegionRepository.load(context)
         StreetRepository.load(context, index)
         RailRepository.load(context)
+        BusRepository.load(context)
         val s = context.app.settings.current()
         process(context.app.database, index, day, s.vehiclesDiscover)?.let {
             RegionRepository.request(context, it.lat, it.lon, s.regionsWifiOnly)
@@ -116,6 +142,7 @@ object DayProcessor {
     suspend fun rebuild(context: Context, index: DistrictIndex) {
         StreetRepository.load(context, index)
         RailRepository.load(context)
+        BusRepository.load(context)
         val s = context.app.settings.current()
         rebuild(context.app.database, index, s.vehiclesDiscover).firstOrNull()?.let {
             RegionRepository.request(context, it.lat, it.lon, s.regionsWifiOnly)
@@ -138,6 +165,7 @@ object DayProcessor {
         }
         StreetRepository.requestIfMissing(context, s.regionsWifiOnly)
         RailRepository.ensureFresh(context)
+        BusRepository.ensureFresh(context)
         ProfileRepository.ensureFresh(context)
     }
 }

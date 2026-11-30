@@ -1,10 +1,17 @@
 package dev.lhpalma.walkerias.data
 
+import dev.lhpalma.walkerias.data.bus.BusCheckInFirst
+import dev.lhpalma.walkerias.data.bus.BusCodec
+import dev.lhpalma.walkerias.data.bus.BusHopDone
+import dev.lhpalma.walkerias.data.bus.BusPending
+import dev.lhpalma.walkerias.data.bus.BusStopVisit
 import dev.lhpalma.walkerias.data.hotspots.HotspotCount
 import dev.lhpalma.walkerias.data.profile.AchievementUnlock
 import dev.lhpalma.walkerias.data.profile.DayFactRow
 import dev.lhpalma.walkerias.data.rail.RailHopDone
 import dev.lhpalma.walkerias.data.rail.RailStationVisit
+import dev.lhpalma.walkerias.domain.bus.BusNetwork
+import dev.lhpalma.walkerias.domain.bus.BusSummary
 import dev.lhpalma.walkerias.domain.explore.ExploreGrid
 import dev.lhpalma.walkerias.domain.explore.ExploreSummary
 import dev.lhpalma.walkerias.domain.hotspots.Hotspot
@@ -47,6 +54,16 @@ object Summaries {
             stations.associate { it.station to if (it.visitedMillis != null) StationState.VISITED else StationState.PASSED },
             stations.mapNotNull { v -> v.visitedMillis?.let { v.station to it } }.toMap(),
             hops.map { it.line to it.hop }.toSet(),
+        )
+
+    /** Coleção de ônibus: pontos, check-ins, trechos e viagens esperando resposta. */
+    fun bus(net: BusNetwork?, stops: List<BusStopVisit>, checkIns: List<BusCheckInFirst>, hops: List<BusHopDone>, pending: List<BusPending>): BusSummary =
+        BusSummary.of(
+            net,
+            stops.associate { it.stop to (it.visitedMillis to it.passedMillis) },
+            checkIns.associate { it.stop to it.millis },
+            hops.associate { (it.pattern to it.hop) to it.firstMillis },
+            if (net == null) emptyList() else pending.mapNotNull { BusCodec.tripOf(net, it) },
         )
 
     /** Cada hotspot ganha o bairro onde cai (0 = fora dos bairros conhecidos). */
