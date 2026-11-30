@@ -79,7 +79,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .launchIn(viewModelScope)
     }
 
-    fun correctSegment(id: Long, mode: String) = viewModelScope.launch { timeline.correctMode(id, mode) }
+    /**
+     * Corrige o meio de um trecho e reprocessa o dia, para as coleções verem a correção (um
+     * trecho virado em ônibus vai para "a confirmar" na hora).
+     */
+    fun correctSegment(id: Long, mode: String) = viewModelScope.launch {
+        timeline.correctMode(id, mode)
+        timeline.dayOf(id)?.let { DayProcessor.process(ctx, it) }
+    }
 
     /** Dias que têm algum ponto gravado, para o calendário. */
     val daysWithData: StateFlow<Set<LocalDate>> = dao.observeDayCounts()

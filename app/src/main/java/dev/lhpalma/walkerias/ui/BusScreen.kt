@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -53,12 +56,16 @@ import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.domain.bus.Bus
 import dev.lhpalma.walkerias.domain.bus.BusCandidate
 import dev.lhpalma.walkerias.domain.bus.BusChoice
+import dev.lhpalma.walkerias.domain.bus.BusCustomLine
+import dev.lhpalma.walkerias.domain.bus.BusLineHit
+import dev.lhpalma.walkerias.domain.bus.BusLineSearch
 import dev.lhpalma.walkerias.domain.bus.BusLineView
 import dev.lhpalma.walkerias.domain.bus.BusNetwork
 import dev.lhpalma.walkerias.domain.bus.BusPendingView
 import dev.lhpalma.walkerias.domain.bus.BusResolution
 import dev.lhpalma.walkerias.domain.bus.BusStopState
 import dev.lhpalma.walkerias.domain.bus.BusSummary
+import dev.lhpalma.walkerias.domain.bus.BusTrip
 import dev.lhpalma.walkerias.map.BusLayers
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 import java.time.Instant
@@ -119,10 +126,22 @@ internal fun BusPanel(
     var stop by rememberSaveable { mutableStateOf<Int?>(null) }
     var line by rememberSaveable { mutableStateOf<String?>(null) }
     var focus by remember { mutableStateOf(0) }
+    // viagem "a confirmar" para a qual você está procurando a linha
+    var searchFor by rememberSaveable { mutableStateOf<Long?>(null) }
     Column(modifier) {
         when (view) {
             1 -> BusCollection(bus, onBack = { view = 0 }, onLine = { line = it; stop = null; focus++; view = 0 }, modifier = Modifier.weight(1f))
-            2 -> BusConfirm(bus, busy, onBack = { view = 0 }, onDecide = onDecide, onCheckIn = onCheckIn, modifier = Modifier.weight(1f))
+            2 -> BusConfirm(bus, busy, onBack = { view = 0 }, onDecide = onDecide, onCheckIn = onCheckIn, onSearch = { searchFor = it; view = 3 }, modifier = Modifier.weight(1f))
+            3 -> {
+                val trip = bus.pending.firstOrNull { it.startMillis == searchFor }?.trip
+                val net = bus.net
+                if (trip == null || net == null) LaunchedEffect(Unit) { view = 2 }
+                else BusLineSearchView(
+                    net, trip, busy, onBack = { view = 2 },
+                    onPick = { c, text -> onDecide(trip.startMillis, c, text); view = 2 },
+                    onShow = {}, modifier = Modifier.weight(1f),
+                )
+            }
             else -> {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     BusMap(
@@ -217,10 +236,11 @@ private fun BusHud(b: BusSummary, modifier: Modifier) {
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${b.collected}", style = Walkerias.value.copy(fontSize = 26.sp))
-            Text(" · ${b.lines.size} linha${if (b.lines.size == 1) "" else "s"}", style = Walkerias.small.copy(fontSize = 12.sp), modifier = Modifier.padding(bottom = 3.dp))
+            val nl = b.lines.size + b.custom.size
+            Text(" · $nl linha${if (nl == 1) "" else "s"}", style = Walkerias.small.copy(fontSize = 12.sp), modifier = Modifier.padding(bottom = 3.dp))
         }
         Text("${b.boarded} embarques/desembarques · ${b.passed} de passagem" + if (b.manual > 0) " · ${b.manual} manual" else "", style = Walkerias.small.copy(fontSize = 10.sp))
-        if (b.net == null) Text("Por enquanto só São Paulo.", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
+        if (b.net == null) Text("Dados de ônibus ainda carregando.", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
     }
 }
 
@@ -281,28 +301,43 @@ private fun BackRow(title: String, titleColor: Color = Walkerias.Muted, onBack: 
 
 @Composable
 internal fun BusCollection(b: BusSummary, onBack: () -> Unit, onLine: (String) -> Unit, modifier: Modifier) {
-    var byStop by rememberSaveable { mutableStateOf(false) }
+    // 0 = por linha, 1 = por ponto, 2 = buscar linha
+    var tab by rememberSaveable { mutableStateOf(0) }
     val net = b.net
+    if (tab == 2 && net != null) {
+        Column(modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tab2("POR LINHA", false, Modifier.weight(1f)) { tab = 0 }
+                Tab2("POR PONTO", false, Modifier.weight(1f)) { tab = 1 }
+                Tab2("BUSCAR", true, Modifier.weight(1f)) { tab = 2 }
+            }
+            BusLineSearchView(net, null, false, onBack = onBack, onPick = { _, _ -> }, onShow = onLine, modifier = Modifier.weight(1f))
+        }
+        return
+    }
+    val byStop = tab == 1
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { BackRow("COLEÇÃO · ${(net?.city ?: "").uppercase(BR)}", onBack = onBack) }
+        item { BackRow("COLEÇÃO", onBack = onBack) }
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile3("PONTOS", "${b.collected}", "de ${"%,d".format(BR, b.total)}", Modifier.weight(1f))
-                Tile3("LINHAS", "${b.lines.size}", "com viagem", Modifier.weight(1f))
+                Tile3("LINHAS", "${b.lines.size + b.custom.size}", "com viagem", Modifier.weight(1f))
                 Tile3("TRECHOS", "${b.hops.size}", "entre pontos", Modifier.weight(1f))
             }
         }
         item {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tab2("POR LINHA", !byStop, Modifier.weight(1f)) { byStop = false }
-                Tab2("POR PONTO", byStop, Modifier.weight(1f)) { byStop = true }
+                Tab2("POR LINHA", tab == 0, Modifier.weight(1f)) { tab = 0 }
+                Tab2("POR PONTO", tab == 1, Modifier.weight(1f)) { tab = 1 }
+                Tab2("BUSCAR", tab == 2, Modifier.weight(1f)) { tab = 2 }
             }
         }
         if (net == null) {
             item { Text("Os dados de ônibus ainda não carregaram.", style = Walkerias.small, modifier = Modifier.padding(16.dp)) }
         } else if (!byStop) {
-            if (b.lines.isEmpty()) item { Empty("Nenhuma linha ainda. Ande de ônibus (ou confirme uma viagem) para começar.") }
+            if (b.lines.isEmpty() && b.custom.isEmpty()) item { Empty("Nenhuma linha ainda. Ande de ônibus (ou confirme uma viagem) para começar.") }
             items(b.lines, key = { "l-" + it.code }) { l -> LineRow(l, onClick = { onLine(l.code) }) }
+            items(b.custom, key = { "c-" + it.label }) { c -> CustomLineRow(c) }
         } else {
             val list = b.recentStops
             if (list.isEmpty()) item { Empty("Nenhum ponto ainda.") }
@@ -312,7 +347,8 @@ internal fun BusCollection(b: BusSummary, onBack: () -> Unit, onLine: (String) -
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Walkerias.LineSoft))
                 val built = runCatching { LocalDate.parse(net.built).format(FULL) }.getOrDefault(net.built)
-                Text("Fonte: ${net.source} · pacote de $built", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 8.dp))
+                if (net.source.isNotBlank()) Text("${net.city}: linhas e pontos ${net.source} · pacote de $built", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 8.dp))
+                net.credits.forEach { Text(it, style = Walkerias.small.copy(fontSize = 10.sp)) }
             }
         }
     }
@@ -352,6 +388,7 @@ private fun LineRow(l: BusLineView, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(l.name, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
                 Text("${l.boarded} embarques/desembarques · ${l.stopsDone - l.boarded} outros", style = Walkerias.small)
+                if (l.incomplete) IncompleteNote()
             }
             l.lastMillis?.let { Spacer(Modifier.width(8.dp)); Text(at(it).format(DAY), style = Walkerias.small.copy(fontSize = 10.sp)) }
         }
@@ -372,6 +409,32 @@ private fun LineRow(l: BusLineView, onClick: () -> Unit) {
             Text("pontos ${l.stopsDone} / ${l.stopsTotal}", style = Walkerias.small.copy(color = Walkerias.TextSoft), modifier = Modifier.weight(1f))
             Text("trechos ${l.hopsDone} / ${l.hopsTotal}", style = Walkerias.small.copy(color = Walkerias.TextSoft))
         }
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Walkerias.LineSoft))
+}
+
+/** Aviso de linha incompleta no OpenStreetMap. */
+@Composable
+private fun IncompleteNote() {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+        Text("INCOMPLETA", style = Walkerias.pixel.copy(fontSize = 8.sp, color = Walkerias.Bg), modifier = Modifier.background(Walkerias.Yellow).padding(horizontal = 4.dp, vertical = 1.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("no OpenStreetMap: caminho aproximado", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
+    }
+}
+
+/** Linha que você nomeou em "outro ônibus" (o app não tem o desenho dela). */
+@Composable
+private fun CustomLineRow(c: BusCustomLine) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(c.label, style = Walkerias.body.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.border(1.dp, Walkerias.LineStrong).padding(horizontal = 6.dp, vertical = 4.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Registrada por você", style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold))
+            Text("${c.trips} viage${if (c.trips == 1) "m" else "ns"} · ${c.stops} ponto${if (c.stops == 1) "" else "s"} de embarque/desembarque", style = Walkerias.small)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(at(c.lastMillis).format(DAY), style = Walkerias.small.copy(fontSize = 10.sp))
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Walkerias.LineSoft))
 }
@@ -413,7 +476,10 @@ private fun StopMark(s: BusStopState) {
 // ---------------------------------------------------------------- A CONFIRMAR
 
 @Composable
-internal fun BusConfirm(b: BusSummary, busy: Boolean, onBack: () -> Unit, onDecide: (Long, BusChoice, String) -> Unit, onCheckIn: () -> Unit, modifier: Modifier) {
+internal fun BusConfirm(
+    b: BusSummary, busy: Boolean, onBack: () -> Unit, onDecide: (Long, BusChoice, String) -> Unit, onCheckIn: () -> Unit,
+    onSearch: (Long) -> Unit = {}, modifier: Modifier,
+) {
     val hidden = remember { mutableStateListOf<Long>() }
     val shown = b.pending.filter { it.startMillis !in hidden }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -426,7 +492,7 @@ internal fun BusConfirm(b: BusSummary, busy: Boolean, onBack: () -> Unit, onDeci
         }
         val net = b.net
         if (net != null) items(shown, key = { it.startMillis }) { p ->
-            PendingCard(net, p, busy, onDecide = onDecide, onLater = { hidden += p.startMillis }, modifier = Modifier.padding(horizontal = 16.dp))
+            PendingCard(net, p, busy, onDecide = onDecide, onSearch = { onSearch(p.startMillis) }, onLater = { hidden += p.startMillis }, modifier = Modifier.padding(horizontal = 16.dp))
         }
         if (shown.isEmpty() && b.pending.isNotEmpty()) item { Empty("As outras ficaram para depois. Elas continuam aqui.") }
         item {
@@ -445,25 +511,31 @@ internal fun BusConfirm(b: BusSummary, busy: Boolean, onBack: () -> Unit, onDeci
 /** Texto do que a resposta coleta. */
 private fun resultText(net: BusNetwork, p: BusPendingView, choice: BusChoice): String = when (choice.choice) {
     BusChoice.CAR -> "Marcado como carro. Nada foi coletado."
-    BusChoice.OTHER -> "2 pontos coletados (embarque e desembarque)."
+    BusChoice.OTHER -> {
+        val n = listOfNotNull(p.trip.board, p.trip.alight).size
+        val pts = if (n == 1) "1 ponto coletado" else "$n pontos coletados (embarque e desembarque)"
+        choice.label?.takeIf { it.isNotBlank() }?.let { "Linha ${it.trim()} registrada: $pts." } ?: "$pts."
+    }
     else -> {
-        val c = p.trip.candidates.first { net.patterns[it.pattern].id == choice.choice }
+        val c = p.trip.candidates.firstOrNull { net.patterns[it.pattern].id == choice.choice }
+            ?: BusCandidate(net.patternIndex.getValue(choice.choice), choice.from, choice.to, 0.0)
         val (ends, passed, _) = Bus.credit(net, BusResolution.Ride(c, auto = false))
         "Linha ${net.patterns[c.pattern].code}: ${ends.size} pontos de embarque/desembarque e ${passed.size} de passagem."
     }
 }
 
 @Composable
-private fun PendingCard(net: BusNetwork, p: BusPendingView, busy: Boolean, onDecide: (Long, BusChoice, String) -> Unit, onLater: () -> Unit, modifier: Modifier) {
+private fun PendingCard(
+    net: BusNetwork, p: BusPendingView, busy: Boolean, onDecide: (Long, BusChoice, String) -> Unit,
+    onSearch: () -> Unit, onLater: () -> Unit, modifier: Modifier,
+) {
     val t = p.trip
+    val bare = t.candidates.isEmpty()
     val opts: List<Pair<BusChoice, Triple<String, String, String>>> = remember(p) {
         t.candidates.map { c ->
             val pat = net.patterns[c.pattern]
             BusChoice(pat.id, c.from, c.to) to Triple(pat.code, pat.name, "bate ${(c.match * 100).toInt()}%")
-        } + listOf(
-            BusChoice(BusChoice.OTHER) to Triple("Outro ônibus", "não está na lista: coleta só embarque e desembarque", ""),
-            BusChoice(BusChoice.CAR) to Triple("Era carro, táxi ou app", "não coleta nada", ""),
-        )
+        } + listOf(BusChoice(BusChoice.CAR) to Triple("Não era ônibus", "carro, táxi ou app: não coleta nada", ""))
     }
     var pick by rememberSaveable(p.startMillis) { mutableStateOf(0) }
     val start = at(t.startMillis); val end = at(t.endMillis)
@@ -474,13 +546,24 @@ private fun PendingCard(net: BusNetwork, p: BusPendingView, busy: Boolean, onDec
             Text("$dayText · ${start.format(HOUR)} → ${end.format(HOUR)}", style = Walkerias.pixel.copy(fontSize = 10.sp), modifier = Modifier.weight(1f))
             Text("%.1f km · %d min".format(BR, t.distanceM / 1000, ((t.endMillis - t.startMillis) / 60_000).toInt()), style = Walkerias.small)
         }
-        MiniRoute(net, t.candidates.first(), Modifier.fillMaxWidth().height(110.dp))
+        if (!bare) MiniRoute(net, t.candidates.first(), Modifier.fillMaxWidth().height(110.dp))
         Text(
-            "De ${net.stops[t.board].name} até ${net.stops[t.alight].name}." + if (t.candidates.size > 1) " Mais de uma linha faz esse caminho: qual foi?" else " Um carro faria o mesmo caminho. Era ônibus?",
+            run {
+                val b = t.board?.let { net.stops[it].name }; val a = t.alight?.let { net.stops[it].name }
+                when {
+                    b != null && a != null -> "De $b até $a."
+                    b != null -> "Embarque perto de $b; o fim não tem ponto conhecido por perto."
+                    else -> "Descida perto de $a; o começo não tem ponto conhecido por perto."
+                }
+            } + when {
+                bare -> " Nenhuma linha conhecida faz esse caminho. Procure a linha pelo número ou nome."
+                t.candidates.size > 1 -> " Mais de uma linha faz esse caminho: qual foi?"
+                else -> " Um carro faria o mesmo caminho. Era ônibus?"
+            },
             style = Walkerias.small,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            opts.forEachIndexed { i, (_, label) ->
+        if (!bare) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            opts.forEachIndexed { i, (_, text) ->
                 val on = i == pick
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 52.dp).background(if (on) Walkerias.PanelHi else Color.Transparent)
@@ -493,15 +576,19 @@ private fun PendingCard(net: BusNetwork, p: BusPendingView, busy: Boolean, onDec
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(label.first, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold))
-                        Text(label.second, style = Walkerias.small)
+                        Text(text.first, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold))
+                        Text(text.second, style = Walkerias.small)
                     }
-                    if (label.third.isNotEmpty()) Text(label.third, style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.TextSoft))
+                    if (text.third.isNotEmpty()) Text(text.third, style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.TextSoft))
                 }
             }
         }
+        Btn(if (bare) "PROCURAR A LINHA >" else "NÃO ESTÁ AQUI? PROCURAR A LINHA >", Modifier.fillMaxWidth(), primary = bare, enabled = !busy, onClick = onSearch)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Btn(if (busy) "AGUARDE…" else "CONFIRMAR", Modifier.weight(1f), primary = true, enabled = !busy) {
+            if (bare) Btn("NÃO ERA ÔNIBUS", Modifier.weight(1f), enabled = !busy) {
+                val c = BusChoice(BusChoice.CAR)
+                onDecide(t.startMillis, c, resultText(net, p, c))
+            } else Btn(if (busy) "AGUARDE…" else "CONFIRMAR", Modifier.weight(1f), primary = true, enabled = !busy) {
                 val c = opts[pick].first
                 onDecide(t.startMillis, c, resultText(net, p, c))
             }
@@ -535,6 +622,126 @@ private fun MiniRoute(net: BusNetwork, c: BusCandidate, modifier: Modifier) {
         val d = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))
         for (i in listOf(0, la.size - 1)) drawRect(Walkerias.Yellow, Offset(x(i) - 6.dp.toPx(), y(i) - 6.dp.toPx()), Size(12.dp.toPx(), 12.dp.toPx()), style = Stroke(width = 1.dp.toPx(), pathEffect = d))
     }
+}
+
+// ---------------------------------------------------------------- busca de linhas
+
+/**
+ * Busca de linhas pelo número ou nome. Com uma viagem ([trip]): as linhas que passam perto
+ * do começo e do fim vêm primeiro, e escolher uma encaixa a viagem nela (sentido, embarque e
+ * descida). Registrar pelo nome só quando a linha não está no app. Sem viagem: ver a linha
+ * no mapa.
+ */
+@Composable
+private fun BusLineSearchView(
+    net: BusNetwork,
+    trip: BusTrip?,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onPick: (BusChoice, String) -> Unit,
+    onShow: (String) -> Unit,
+    modifier: Modifier,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var manual by rememberSaveable { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<BusLineHit>>(emptyList()) }
+    LaunchedEffect(query, trip) {
+        kotlinx.coroutines.delay(200)
+        hits = withContext(Dispatchers.Default) { BusLineSearch.search(net, query, trip) }
+    }
+    val fit = remember(picked, trip) { if (trip == null) null else picked?.let { BusLineSearch.fit(net, it, trip) } }
+    Column(modifier.fillMaxWidth()) {
+        if (trip != null) BackRow("LINHA DA VIAGEM", Walkerias.Yellow, onBack)
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (trip != null) {
+                val st = at(trip.startMillis); val en = at(trip.endMillis)
+                Text("${st.format(DAY)} · ${st.format(HOUR)} → ${en.format(HOUR)} · %.1f km".format(BR, trip.distanceM / 1000), style = Walkerias.small.copy(color = Walkerias.TextSoft))
+            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it.take(40); picked = null }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Número ou nome da linha", style = Walkerias.body.copy(color = Walkerias.Muted)) },
+                textStyle = Walkerias.body, shape = RectangleShape,
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Walkerias.Text, unfocusedBorderColor = Walkerias.LineStrong, cursorColor = Walkerias.Text),
+            )
+            if (query.isBlank() && trip != null) Text("Linhas que passam perto desta viagem:", style = Walkerias.small)
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
+            if (hits.isEmpty()) item {
+                Empty(if (query.isBlank()) (if (trip != null) "Nenhuma linha conhecida passa perto. Procure pelo número ou registre pelo nome lá embaixo." else "Digite o número ou o nome da linha.") else "Nenhuma linha com esse número ou nome.")
+            }
+            items(hits, key = { "h-" + it.code }) { h ->
+                val on = h.code == picked
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (on) Walkerias.PanelHi else Color.Transparent)
+                        .semantics { selected = on }
+                        .clickable(role = Role.Button) { if (trip == null) onShow(h.code) else picked = h.code }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(h.code, style = Walkerias.body.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.border(1.dp, if (on) Walkerias.Text else Walkerias.LineStrong).padding(horizontal = 6.dp, vertical = 4.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(h.name, style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 2)
+                        val near = listOfNotNull(h.nearStartM?.let { "${it.toInt()} m do começo" }, h.nearEndM?.let { "${it.toInt()} m do fim" })
+                        if (near.isNotEmpty()) Text("passa a " + near.joinToString(" e "), style = Walkerias.small.copy(color = Walkerias.Yellow))
+                        if (h.incomplete) IncompleteNote()
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Walkerias.LineSoft))
+            }
+            if (trip != null) item {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("NÃO ACHOU A LINHA?", style = Walkerias.label.copy(fontSize = 10.sp), modifier = Modifier.semantics { heading() })
+                    Text("Registre pelo nome: coleta o embarque e a descida, e a linha entra na coleção como registrada por você.", style = Walkerias.small)
+                    OutlinedTextField(
+                        value = manual, onValueChange = { manual = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("ex.: 454 EMTU", style = Walkerias.body.copy(color = Walkerias.Muted)) },
+                        textStyle = Walkerias.body, shape = RectangleShape,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Walkerias.Text, unfocusedBorderColor = Walkerias.LineStrong, cursorColor = Walkerias.Text),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Btn("REGISTRAR PELO NOME", Modifier.weight(1f), enabled = !busy && manual.isNotBlank()) {
+                            val c = BusChoice(BusChoice.OTHER, label = manual.trim())
+                            onPick(c, otherText(trip, c.label))
+                        }
+                        Btn("NÃO SEI A LINHA", Modifier.weight(1f), enabled = !busy) { onPick(BusChoice(BusChoice.OTHER), otherText(trip, null)) }
+                    }
+                }
+            }
+        }
+        if (trip != null && picked != null) {
+            Column(Modifier.fillMaxWidth().background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val f = fit
+                if (f != null) {
+                    val pat = net.patterns[f.pattern]
+                    val (ends, passed, hops) = Bus.credit(net, BusResolution.Ride(f, auto = false))
+                    Text("${pat.code} → ${pat.headsign.ifBlank { pat.name }}", style = Walkerias.body.copy(fontWeight = FontWeight.SemiBold))
+                    if (pat.incomplete) Text(
+                        "Linha incompleta no OpenStreetMap: o caminho é aproximado e a lista de pontos pode ter falhas. Confira o embarque e a descida.",
+                        style = Walkerias.small.copy(color = Walkerias.Yellow, lineHeight = 16.sp),
+                    )
+                    Text("Embarque: ${net.stops[pat.stops[f.from]].name}\nDescida: ${net.stops[pat.stops[f.to]].name}", style = Walkerias.small.copy(color = Walkerias.TextSoft, lineHeight = 16.sp))
+                    Text("${ends.size + passed.size} pontos e ${hops.size} trechos", style = Walkerias.small)
+                    Btn(if (busy) "AGUARDE…" else "CONFIRMAR ESSA LINHA", Modifier.fillMaxWidth(), primary = true, enabled = !busy) {
+                        onPick(BusChoice(pat.id, f.from, f.to), "Linha ${pat.code}: ${ends.size} pontos de embarque/desembarque e ${passed.size} de passagem.")
+                    }
+                } else {
+                    Text("A linha $picked não passa perto do começo e do fim desta viagem.", style = Walkerias.small.copy(color = Walkerias.Yellow))
+                    Btn("REGISTRAR COMO $picked ASSIM MESMO", Modifier.fillMaxWidth(), enabled = !busy) {
+                        val c = BusChoice(BusChoice.OTHER, label = picked)
+                        onPick(c, otherText(trip, picked))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun otherText(trip: BusTrip, label: String?): String {
+    val n = listOfNotNull(trip.board, trip.alight).size
+    val pts = if (n == 1) "1 ponto coletado" else "$n pontos coletados (embarque e desembarque)"
+    return label?.let { "Linha $it registrada: $pts." } ?: "$pts."
 }
 
 // ---------------------------------------------------------------- mapa

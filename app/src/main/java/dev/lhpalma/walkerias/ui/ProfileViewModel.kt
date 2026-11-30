@@ -45,9 +45,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val rail = combine(RailRepository.network, railDao.observeStations(), railDao.observeHops()) { net, st, hops -> Summaries.rail(net, st, hops) }
     private val hotspots = combine(HotspotRepository.points, RegionRepository.index, db.hotspotDao().observeCounts()) { p, i, c -> Summaries.hotspots(p, i, c) }
     private val explore = combine(neighbors, exploreDao.observeVisits(), exploreDao.observeCellCount()) { n, v, c -> Triple(n, v, c) }
-    private val bus = combine(BusRepository.network, db.busDao().observeStops(), db.busDao().observeCheckIns(), db.busDao().observeHops(), db.busDao().observePending()) { n, s, c, h, p ->
-        Summaries.bus(n, s, c, h, p)
-    }
+    private val bus = combine(
+        BusRepository.network, db.busDao().observeStops(), db.busDao().observeCheckIns(), db.busDao().observeHops(),
+        combine(db.busDao().observePending(), db.busDao().observeLabels()) { p, l -> p to l },
+    ) { n, s, c, h, (p, l) -> Summaries.bus(n, s, c, h, p, l) }
     private val collections = combine(streets, rail, hotspots, bus) { st, rl, hs, bs -> listOf(st, rl, hs, bs) }
     private val days = combine(profileDao.observeFacts(), db.trackDao().observeAppDays(), profileDao.observeUnlocks()) { f, d, u -> Triple(f, d, u) }
 

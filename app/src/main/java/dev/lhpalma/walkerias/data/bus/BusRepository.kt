@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.data.bus
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -15,8 +16,11 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.TrackDatabase
+import dev.lhpalma.walkerias.data.cities.CityRepository
 import dev.lhpalma.walkerias.data.rail.RailRepository
+import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.domain.Modes
 import dev.lhpalma.walkerias.domain.bus.Bus
 import dev.lhpalma.walkerias.domain.bus.BusCandidate
@@ -30,6 +34,7 @@ import dev.lhpalma.walkerias.domain.bus.BusStop
 import dev.lhpalma.walkerias.domain.bus.BusTrip
 import dev.lhpalma.walkerias.domain.rail.Rail
 import dev.lhpalma.walkerias.location.Permissions
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ponto com a primeira vez que embarcou/desceu nele e a primeira que passou por ele de ônibus. */
@@ -49,7 +55,7 @@ data class BusStopVisit(@PrimaryKey val stop: String, val visitedMillis: Long?, 
 @Entity(tableName = "bus_hops", primaryKeys = ["pattern", "hop"])
 data class BusHopDone(val pattern: String, val hop: Int, val firstMillis: Long)
 
-/** Viagem esperando resposta. Refeita a cada processamento do dia. */
+/** Viagem esperando resposta. Refeita a cada processamento do dia. Ponta sem ponto perto = "". */
 @Entity(tableName = "bus_pending", indices = [Index("day")])
 data class BusPending(
     @PrimaryKey val startMillis: Long,
@@ -63,6 +69,10 @@ data class BusPending(
     val endpointsM: Double,
     /** "viagemPadrão,de,até,quantoBate;..." */
     val candidates: String,
+    @ColumnInfo(defaultValue = "0") val startLat: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val startLon: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val endLat: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val endLon: Double = 0.0,
 )
 
 /**
@@ -81,7 +91,12 @@ data class BusDecision(
     val prevMode: String?,
     val prevManual: Boolean,
     val millis: Long,
+    /** Nome da linha digitado em "outro ônibus" (ex.: "454 EMTU"). */
+    val label: String? = null,
 )
+
+/** Linha nomeada por você: viagens, pontos e a última vez. */
+data class BusLabelRow(val label: String, val trips: Int, val stops: String, val lastMillis: Long)
 
 /** Check-in manual num ponto. Fica mesmo quando a coleção é refeita. */
 @Entity(tableName = "bus_checkins", indices = [Index("stop")])
@@ -114,6 +129,8 @@ interface BusDao {
     @Query("SELECT * FROM bus_decisions WHERE startMillis = :start") suspend fun decision(start: Long): BusDecision?
     @Query("SELECT * FROM bus_decisions WHERE choice != 'car' AND choice != 'other'") suspend fun rides(): List<BusDecision>
     @Upsert suspend fun upsertDecision(d: BusDecision)
+    @Query("SELECT label, COUNT(*) AS trips, GROUP_CONCAT(board || ',' || alight) AS stops, MAX(startMillis) AS lastMillis FROM bus_decisions WHERE choice = 'other' AND label IS NOT NULL AND label != '' GROUP BY label")
+    fun observeLabels(): Flow<List<BusLabelRow>>
     @Query("DELETE FROM bus_decisions WHERE startMillis = :start") suspend fun deleteDecision(start: Long)
 
     @Insert suspend fun insertCheckIn(row: BusCheckInRow)
@@ -126,8 +143,40 @@ interface BusDao {
     @Query("DELETE FROM bus_checkins") suspend fun clearCheckIns()
 }
 
-/** Lê `assets/bus/<cidade>.json` (gerado por tools/bus/build.py). */
+/** Lê `assets/bus/<cidade>.json` (gerado por tools/bus/build.py) e os pontos baixados do OSM. */
 object BusCodec {
+    /** Pacote de uma cidade (pontos e linhas), no mesmo formato do embutido. [skipped]: linhas incompletas. */
+    fun encode(city: String, source: String, built: String, stops: List<BusStop>, patterns: List<BusPattern> = emptyList(), skipped: List<String> = emptyList()): String {
+        val st = JSONArray()
+        stops.forEach { s -> st.put(JSONArray().put(s.id).put(s.name).put(s.lat).put(s.lon)) }
+        val ls = JSONArray()
+        patterns.forEach { p ->
+            ls.put(JSONObject().put("id", p.id).put("c", p.code).put("n", p.name).put("h", p.headsign).put("col", p.color)
+                .put("s", JSONArray(p.stops.toList())).put("k", JSONArray(p.k.toList())).put("p", encodePolyline(p.lat, p.lon))
+                .apply { if (p.incomplete) put("inc", 1) })
+        }
+        return JSONObject().put("v", 1).put("city", city).put("source", source).put("built", built)
+            .put("stops", st).put("lines", ls).put("skipped", JSONArray(skipped)).toString()
+    }
+
+    /** Linhas do OSM que ficaram de fora por não terem pontos suficientes (só para mostrar). */
+    fun skipped(text: String): List<String> = JSONObject(text).optJSONArray("skipped")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+
+    /** Polyline do Google com precisão 1e5. */
+    fun encodePolyline(la: DoubleArray, lo: DoubleArray): String {
+        val sb = StringBuilder(); var plat = 0L; var plon = 0L
+        for (i in la.indices) {
+            val ilat = Math.round(la[i] * 1e5); val ilon = Math.round(lo[i] * 1e5)
+            for (v0 in longArrayOf(ilat - plat, ilon - plon)) {
+                var v = if (v0 < 0) (v0 shl 1).inv() else v0 shl 1
+                while (v >= 0x20) { sb.append(((0x20L or (v and 0x1f)) + 63).toInt().toChar()); v = v shr 5 }
+                sb.append((v + 63).toInt().toChar())
+            }
+            plat = ilat; plon = ilon
+        }
+        return sb.toString()
+    }
+
     fun decode(text: String): BusNetwork {
         val o = JSONObject(text)
         val st = o.getJSONArray("stops")
@@ -143,7 +192,7 @@ object BusCodec {
             BusPattern(
                 id = l.getString("id"), code = l.getString("c"), name = l.getString("n"), headsign = l.optString("h"),
                 color = l.optString("col"), stops = IntArray(s.length()) { s.getInt(it) }, k = IntArray(k.length()) { k.getInt(it) },
-                lat = la, lon = lo,
+                lat = la, lon = lo, incomplete = l.optInt("inc", 0) == 1,
             )
         }
         return BusNetwork(o.optString("city"), o.optString("source"), o.optString("built"), stops, patterns)
@@ -179,20 +228,23 @@ object BusCodec {
     }
 
     fun tripOf(net: BusNetwork, p: BusPending): BusTrip? {
-        val b = net.stopIndex[p.board] ?: return null
-        val a = net.stopIndex[p.alight] ?: return null
-        return BusTrip(p.day, p.startMillis, p.endMillis, p.distanceM, p.mode, b, a, decodeCandidates(net, p.candidates), p.walkAround, p.endpointsM)
+        val b = net.stopIndex[p.board]; val a = net.stopIndex[p.alight]
+        if (b == null && a == null) return null
+        return BusTrip(p.day, p.startMillis, p.endMillis, p.distanceM, p.mode, b, a, decodeCandidates(net, p.candidates), p.walkAround, p.endpointsM, p.startLat, p.startLon, p.endLat, p.endLon)
     }
 }
 
 /**
- * Coleção de pontos de ônibus. Por enquanto só São Paulo (pacote embutido, do GTFS da SPTrans).
+ * Coleção de pontos de ônibus: São Paulo com linhas (pacote embutido, do GTFS da SPTrans) e
+ * pontos soltos de outras cidades baixados do OpenStreetMap pela tela CIDADES.
  * É a etapa "ônibus" do [DayProcessor]: cada dia vira viagens contadas ou "a confirmar".
  */
 object BusRepository {
     /** Mude quando a regra das viagens mudar: refaz a coleção. */
     const val VERSION = 1
     private const val ASSET = "bus/sao-paulo.json"
+    /** Pontos de outras cidades baixados do OSM: files/bus/<área>.json. */
+    private const val DIR = "bus"
     private const val PREFS = "explore"
 
     private val _net = MutableStateFlow<BusNetwork?>(null)
@@ -200,8 +252,63 @@ object BusRepository {
     private val lock = Mutex()
 
     suspend fun load(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
-        _net.value ?: runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }
-            .getOrNull()?.also { _net.value = it }
+        _net.value ?: reload(context)
+    }
+
+    /** Lê de novo o pacote embutido e os pontos baixados (depois de baixar uma cidade). */
+    suspend fun reload(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
+        val base = runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
+        val extras = downloaded(context).map { (_, n) -> credit(n) to n }
+        BusNetwork.merge(base, extras).also { _net.value = it }
+    }
+
+    private fun credit(n: BusNetwork): String {
+        val date = runCatching { java.time.LocalDate.parse(n.built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(n.built)
+        val lines = n.patterns.map { it.code }.distinct().size
+        val what = if (n.patterns.isNotEmpty() && n.stops.size <= n.patterns.sumOf { it.stops.size }) "$lines linhas" else if (lines > 0) "$lines linhas e pontos" else "pontos"
+        return "${n.city}: $what © colaboradores do OpenStreetMap (baixados em $date)"
+    }
+
+    /** Cidades com pontos baixados do OSM: área -> pontos daquela cidade. */
+    fun downloaded(context: Context): List<Pair<Long, BusNetwork>> =
+        File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }.mapNotNull { f ->
+            val area = f.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
+            runCatching { area to BusCodec.decode(f.readText()) }.getOrNull()
+        }
+
+    /** Depois disso, os ônibus do OSM de uma cidade são baixados de novo (linhas mudam). */
+    private const val REFRESH_DAYS = 30L
+
+    /**
+     * Garante os ônibus do OSM de todas as cidades que o app conhece: baixa as que ainda não
+     * têm (ou estão velhas) em segundo plano, respeitando o "só no Wi-Fi". Em São Paulo vêm só
+     * as linhas de fora da SPTrans (EMTU e outras).
+     */
+    suspend fun ensureCities(context: Context) {
+        val index = RegionRepository.load(context)
+        val files = File(context.filesDir, DIR).listFiles().orEmpty().associateBy { it.nameWithoutExtension.toLongOrNull() }
+        val old = System.currentTimeMillis() - REFRESH_DAYS * 24 * 3600_000L
+        val wifi = context.app.settings.current().regionsWifiOnly
+        for (s in index.sets) {
+            val f = files[s.osmAreaId]
+            if (f != null && f.lastModified() > old) continue
+            CityRepository.downloadBus(context, s, wifiOnly = wifi, quiet = true)
+        }
+    }
+
+    /**
+     * Baixa os ônibus de uma cidade do OpenStreetMap (pontos e as linhas completas), junta à
+     * coleção e reprocessa a etapa de ônibus. Devolve os pontos, as linhas e as incompletas.
+     */
+    suspend fun downloadCity(context: Context, areaId: Long, city: String): OsmBusCity = withContext(Dispatchers.IO) {
+        val extraOnly = areaId == RegionRepository.embeddedAreaId
+        val osm = OverpassBus.parse(Overpass.query(OverpassBus.query(areaId, onlyExtraLines = extraOnly)))
+        val dir = File(context.filesDir, DIR).apply { mkdirs() }
+        File(dir, "$areaId.json").writeText(BusCodec.encode(city, "OpenStreetMap", java.time.LocalDate.now().toString(), osm.stops, osm.patterns, osm.skipped))
+        reload(context)
+        RailRepository.load(context)
+        DayProcessor.rebuildStage(context.app.database, DayProcessor.BusStage)
+        osm
     }
 
     /** Para testes. */
@@ -227,8 +334,9 @@ object BusRepository {
                 val r = Bus.resolve(net, trip, d?.let { BusChoice(it.choice, it.fromPos, it.toPos) }, habits)
                 if (r == BusResolution.Pending) {
                     pending += BusPending(
-                        trip.startMillis, day, trip.endMillis, trip.distanceM, trip.mode, net.stops[trip.board].id, net.stops[trip.alight].id,
+                        trip.startMillis, day, trip.endMillis, trip.distanceM, trip.mode, trip.board?.let { net.stops[it].id }.orEmpty(), trip.alight?.let { net.stops[it].id }.orEmpty(),
                         trip.walkAround, trip.endpointsM, BusCodec.encodeCandidates(net, trip.candidates),
+                        trip.startLat, trip.startLon, trip.endLat, trip.endLon,
                     )
                     continue
                 }
@@ -268,7 +376,7 @@ object BusRepository {
         val db = context.app.database
         val p = db.busDao().pending(startMillis) ?: return
         val seg = ExploreRepository.SOURCES.flatMap { db.timelineDao().segmentsOf(p.day, it) }.firstOrNull { it.startMillis == startMillis }
-        db.busDao().upsertDecision(BusDecision(startMillis, p.day, choice.choice, choice.from, choice.to, p.board, p.alight, seg?.mode, seg?.manual ?: false, System.currentTimeMillis()))
+        db.busDao().upsertDecision(BusDecision(startMillis, p.day, choice.choice, choice.from, choice.to, p.board, p.alight, seg?.mode, seg?.manual ?: false, System.currentTimeMillis(), choice.label?.trim()?.takeIf { it.isNotEmpty() }))
         if (seg != null) db.timelineDao().correctMode(seg.id, if (choice.choice == BusChoice.CAR) Modes.CAR else Modes.BUS)
         DayProcessor.process(context, p.day)
     }
@@ -301,9 +409,10 @@ object BusRepository {
         return r
     }
 
-    /** Na abertura: coleção nova (ou regra mudou) = processa todos os dias. */
+    /** Na abertura: coleção nova (ou regra mudou) = processa todos os dias; ônibus do OSM em dia. */
     suspend fun ensureFresh(context: Context) {
         load(context) ?: return
+        ensureCities(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getInt("bus_version", 0) != VERSION) {
             RailRepository.load(context)

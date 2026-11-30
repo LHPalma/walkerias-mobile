@@ -110,6 +110,9 @@ interface TimelineDao {
     @Query("UPDATE activity_segments SET mode = :mode, manual = 1, confidence = 1.0 WHERE id = :id")
     suspend fun correctMode(id: Long, mode: String)
 
+    @Query("SELECT day FROM activity_segments WHERE id = :id")
+    suspend fun dayOf(id: Long): Long?
+
     @Update
     suspend fun updateSegment(segment: ActivitySegment)
 

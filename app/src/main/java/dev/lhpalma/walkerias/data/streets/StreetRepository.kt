@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ExploreRepository
@@ -38,10 +39,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * Ruas por bairro. Não vêm no APK: o app baixa do OpenStreetMap as ruas de cada bairro onde
- * você andou (respeitando o "só no Wi-Fi") e guarda em `files/streets/<bairro>.json`.
+ * você andou (respeitando o "só no Wi-Fi") e as dos bairros pedidos na tela CIDADES, e guarda
+ * em `files/streets/<bairro>.json`.
  */
 object StreetRepository {
     private const val DIR = "streets"
+    private const val PREFS = "streets"
 
     private val _sets = MutableStateFlow<Map<Long, StreetSet>>(emptyMap())
     val sets: StateFlow<Map<Long, StreetSet>> = _sets
@@ -102,18 +105,41 @@ object StreetRepository {
         }
     }
 
-    /** Bairros onde você andou (quadrados abertos pelo caminho) e que ainda não têm as ruas. */
-    suspend fun missing(db: TrackDatabase, index: DistrictIndex): List<Long> =
-        db.exploreDao().districtCounts()
+    /**
+     * Bairros sem as ruas: primeiro os onde você andou (quadrados abertos pelo caminho), depois
+     * os pedidos na tela CIDADES ([wanted]).
+     */
+    suspend fun missing(db: TrackDatabase, index: DistrictIndex, wanted: Set<Long> = emptySet()): List<Long> {
+        val walked = db.exploreDao().districtCounts()
             .filter { it.path > 0 && it.district != 0L && index.byId(it.district) != null && it.district !in _sets.value }
             .sortedByDescending { it.path }
             .map { it.district }
+        val asked = wanted.filter { index.byId(it) != null && it !in _sets.value && it !in walked }.sortedBy { index.byId(it)?.name }
+        return walked + asked
+    }
+
+    /** Bairros pedidos na tela CIDADES (baixar as ruas mesmo sem ter andado por lá). */
+    fun wanted(context: Context): Set<Long> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("wanted", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+
+    /** Pede as ruas de [districts] agora (em qualquer rede: foi você que pediu). */
+    fun want(context: Context, districts: Collection<Long>) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putStringSet("wanted", (wanted(context) + districts).map { it.toString() }.toSet()).apply()
+        val req = OneTimeWorkRequestBuilder<StreetDownloadWorker>()
+            .setInputData(workDataOf(StreetDownloadWorker.ANY_NETWORK to true))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofMinutes(2))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("streets", ExistingWorkPolicy.REPLACE, req)
+        _status.value = "Baixando as ruas de ${districts.size} bairro(s)…"
+    }
 
     /** Agenda o download se falta algum bairro. */
     suspend fun requestIfMissing(context: Context, wifiOnly: Boolean, force: Boolean = false) {
         val index = RegionRepository.load(context)
         load(context, index)
-        val miss = missing(context.app.database, index)
+        val miss = missing(context.app.database, index, wanted(context))
         if (miss.isEmpty()) {
             if (force) _status.value = "Ruas de todos os bairros onde você andou já estão baixadas."
             return
@@ -147,7 +173,8 @@ class StreetDownloadWorker(context: Context, params: WorkerParameters) : Corouti
         val index = RegionRepository.load(ctx)
         StreetRepository.load(ctx, index)
         val vehicles = ctx.app.settings.current().vehiclesDiscover
-        val miss = StreetRepository.missing(db, index)
+        val miss = StreetRepository.missing(db, index, StreetRepository.wanted(ctx))
+        val anyNetwork = inputData.getBoolean(ANY_NETWORK, false)
         var done = 0
         var failed: Pair<String, String>? = null
         for (d in miss.take(PER_RUN_LIMIT)) {
@@ -192,8 +219,9 @@ class StreetDownloadWorker(context: Context, params: WorkerParameters) : Corouti
         StreetRepository.setStatus(if (left > 0) "Ruas de $done bairro(s) baixadas; faltam $left." else "Ruas baixadas.")
         if (left > 0) {
             // próxima rodada, depois desta terminar
-            val wifi = ctx.app.settings.current().regionsWifiOnly
+            val wifi = ctx.app.settings.current().regionsWifiOnly && !anyNetwork
             val req = OneTimeWorkRequestBuilder<StreetDownloadWorker>()
+                .setInputData(workDataOf(ANY_NETWORK to anyNetwork))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
                 .setInitialDelay(Duration.ofSeconds(30))
                 .build()
@@ -203,5 +231,9 @@ class StreetDownloadWorker(context: Context, params: WorkerParameters) : Corouti
     }
 
     /** Bairros por rodada; o resto fica para a próxima (o Overpass é compartilhado). */
-    private companion object { const val PER_RUN_LIMIT = 6 }
+    companion object {
+        private const val PER_RUN_LIMIT = 6
+        /** Pedido pela tela CIDADES: baixa em qualquer rede, também nas próximas rodadas. */
+        const val ANY_NETWORK = "any_network"
+    }
 }

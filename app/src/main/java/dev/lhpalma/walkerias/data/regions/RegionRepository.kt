@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.lhpalma.walkerias.data.DayProcessor
+import dev.lhpalma.walkerias.data.bus.BusRepository
 import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.domain.regions.DistrictIndex
@@ -39,6 +40,9 @@ object RegionRepository {
     val status: StateFlow<String?> = _status
 
     @Volatile private var loaded = false
+    /** Área do OSM da cidade embutida no APK (São Paulo). */
+    @Volatile var embeddedAreaId = 0L
+        private set
 
     suspend fun load(context: Context): DistrictIndex = withContext(Dispatchers.IO) {
         if (!loaded) reload(context)
@@ -49,7 +53,7 @@ object RegionRepository {
         val sets = LinkedHashMap<Long, DistrictSet>()
         runCatching {
             context.assets.open(ASSET).use { RegionCodec.decode(it.readBytes().toString(Charsets.UTF_8)) }
-        }.getOrNull()?.let { sets[it.osmAreaId] = it }
+        }.getOrNull()?.let { sets[it.osmAreaId] = it; embeddedAreaId = it.osmAreaId }
         File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }?.forEach { f ->
             runCatching { RegionCodec.decode(f.readText()) }.getOrNull()?.let { sets[it.osmAreaId] = it }
         }
@@ -105,6 +109,8 @@ class RegionDownloadWorker(context: Context, params: WorkerParameters) : Corouti
                 RegionRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados.")
                 // quadrados gravados antes ficaram sem bairro: refaz a conta
                 DayProcessor.rebuild(applicationContext, RegionRepository.index.value)
+                // cidade nova: os ônibus do OSM dela vêm em seguida
+                BusRepository.ensureCities(applicationContext)
             }
             Result.success()
         } catch (e: Exception) {
