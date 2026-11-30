@@ -220,7 +220,7 @@ private fun BusHud(b: BusSummary, modifier: Modifier) {
             Text(" · ${b.lines.size} linha${if (b.lines.size == 1) "" else "s"}", style = Walkerias.small.copy(fontSize = 12.sp), modifier = Modifier.padding(bottom = 3.dp))
         }
         Text("${b.boarded} embarques/desembarques · ${b.passed} de passagem" + if (b.manual > 0) " · ${b.manual} manual" else "", style = Walkerias.small.copy(fontSize = 10.sp))
-        if (b.net == null) Text("Por enquanto só São Paulo.", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
+        if (b.net == null) Text("Dados de ônibus ainda carregando.", style = Walkerias.small.copy(fontSize = 10.sp, color = Walkerias.Yellow))
     }
 }
 
@@ -284,7 +284,7 @@ internal fun BusCollection(b: BusSummary, onBack: () -> Unit, onLine: (String) -
     var byStop by rememberSaveable { mutableStateOf(false) }
     val net = b.net
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { BackRow("COLEÇÃO · ${(net?.city ?: "").uppercase(BR)}", onBack = onBack) }
+        item { BackRow("COLEÇÃO", onBack = onBack) }
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile3("PONTOS", "${b.collected}", "de ${"%,d".format(BR, b.total)}", Modifier.weight(1f))
@@ -312,7 +312,8 @@ internal fun BusCollection(b: BusSummary, onBack: () -> Unit, onLine: (String) -
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Walkerias.LineSoft))
                 val built = runCatching { LocalDate.parse(net.built).format(FULL) }.getOrDefault(net.built)
-                Text("Fonte: ${net.source} · pacote de $built", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 8.dp))
+                if (net.source.isNotBlank()) Text("${net.city}: linhas e pontos ${net.source} · pacote de $built", style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 8.dp))
+                net.credits.forEach { Text(it, style = Walkerias.small.copy(fontSize = 10.sp)) }
             }
         }
     }
@@ -456,7 +457,12 @@ private fun resultText(net: BusNetwork, p: BusPendingView, choice: BusChoice): S
 @Composable
 private fun PendingCard(net: BusNetwork, p: BusPendingView, busy: Boolean, onDecide: (Long, BusChoice, String) -> Unit, onLater: () -> Unit, modifier: Modifier) {
     val t = p.trip
+    val bare = t.candidates.isEmpty()
     val opts: List<Pair<BusChoice, Triple<String, String, String>>> = remember(p) {
+        if (bare) return@remember listOf(
+            BusChoice(BusChoice.OTHER) to Triple("Era ônibus", "coleta o embarque e o desembarque", ""),
+            BusChoice(BusChoice.CAR) to Triple("Não era (carro, táxi ou app)", "não coleta nada", ""),
+        )
         t.candidates.map { c ->
             val pat = net.patterns[c.pattern]
             BusChoice(pat.id, c.from, c.to) to Triple(pat.code, pat.name, "bate ${(c.match * 100).toInt()}%")
@@ -474,9 +480,13 @@ private fun PendingCard(net: BusNetwork, p: BusPendingView, busy: Boolean, onDec
             Text("$dayText · ${start.format(HOUR)} → ${end.format(HOUR)}", style = Walkerias.pixel.copy(fontSize = 10.sp), modifier = Modifier.weight(1f))
             Text("%.1f km · %d min".format(BR, t.distanceM / 1000, ((t.endMillis - t.startMillis) / 60_000).toInt()), style = Walkerias.small)
         }
-        MiniRoute(net, t.candidates.first(), Modifier.fillMaxWidth().height(110.dp))
+        if (!bare) MiniRoute(net, t.candidates.first(), Modifier.fillMaxWidth().height(110.dp))
         Text(
-            "De ${net.stops[t.board].name} até ${net.stops[t.alight].name}." + if (t.candidates.size > 1) " Mais de uma linha faz esse caminho: qual foi?" else " Um carro faria o mesmo caminho. Era ônibus?",
+            "De ${net.stops[t.board].name} até ${net.stops[t.alight].name}." + when {
+                bare -> " Aqui não há dados de linha para comparar o caminho. Era ônibus?"
+                t.candidates.size > 1 -> " Mais de uma linha faz esse caminho: qual foi?"
+                else -> " Um carro faria o mesmo caminho. Era ônibus?"
+            },
             style = Walkerias.small,
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

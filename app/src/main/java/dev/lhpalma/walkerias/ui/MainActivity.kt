@@ -3,6 +3,7 @@ package dev.lhpalma.walkerias.ui
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -37,16 +38,17 @@ class MainActivity : ComponentActivity() {
     private val explore: ExploreViewModel by viewModels()
     private val diag: DiagnosticsViewModel by viewModels()
     private val profile: ProfileViewModel by viewModels()
+    private val cities: CitiesViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag, profile) } }
+        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag, profile, cities) } }
     }
 }
 
 @Composable
-private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel, profile: ProfileViewModel) {
+private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel, profile: ProfileViewModel, cities: CitiesViewModel) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val day by vm.selectedDay.collectAsStateWithLifecycle()
@@ -75,6 +77,10 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
     val busBusy by explore.busBusy.collectAsStateWithLifecycle()
     val health by diag.health.collectAsStateWithLifecycle()
     val profileSummary by profile.summary.collectAsStateWithLifecycle()
+    val cityList by cities.cities.collectAsStateWithLifecycle()
+    val citySearch by cities.search.collectAsStateWithLifecycle()
+    val cityStatus by cities.status.collectAsStateWithLifecycle()
+    var citiesOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
@@ -132,7 +138,14 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
                     onPickerYear = vm::showPickerYear,
                 )
                 Tab.PERFIL -> ProfileScreen(summary = profileSummary, name = settings.profileName, onName = profile::setName)
-                Tab.AJUSTES -> AjustesScreen(
+                Tab.AJUSTES -> if (citiesOpen) {
+                    BackHandler { citiesOpen = false }
+                    CitiesScreen(
+                        cities = cityList, search = citySearch, status = cityStatus, streetStatus = streetStatus,
+                        isDownloaded = cities::has, onQuery = cities::setQuery, onSearch = cities::runSearch, onAdd = cities::add,
+                        onStreets = cities::downloadStreets, onBus = cities::downloadBus, onBack = { citiesOpen = false },
+                    )
+                } else AjustesScreen(
                     settings = settings,
                     onMapMode = vm::setMapMode,
                     onAutoZoom = vm::setAutoZoom,
@@ -158,6 +171,7 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
                     onEffectsMode = vm::setEffectsMode,
                     onEffect = vm::setEffect,
                     onDownloadRegions = { explore.downloadRegionsHere() },
+                    onOpenCities = { citiesOpen = true },
                     regionStatus = regionStatus,
                     onDownloadStreets = { explore.downloadStreets() },
                     streetStatus = streetStatus,

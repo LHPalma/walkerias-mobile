@@ -83,6 +83,7 @@ fun AjustesScreen(
     onVehiclesDiscover: (Boolean) -> Unit = {},
     onRegionsWifiOnly: (Boolean) -> Unit = {},
     onDownloadRegions: () -> Unit = {},
+    onOpenCities: () -> Unit = {},
     regionStatus: String? = null,
     regionSummary: String = "",
     onDownloadStreets: () -> Unit = {},
@@ -203,6 +204,8 @@ fun AjustesScreen(
             if (regionSummary.isBlank()) "Nenhuma cidade carregada." else "Bairros: $regionSummary",
             style = Walkerias.small, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
         )
+        BlockButton("CIDADES: BAIXAR DE QUALQUER LUGAR >", onClick = onOpenCities, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
         BlockButton("BAIXAR BAIRROS DE ONDE ESTOU", onClick = onDownloadRegions, primary = false, modifier = Modifier.fillMaxWidth())
         if (regionStatus != null) Text(regionStatus, style = Walkerias.small, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(8.dp))
