@@ -6,11 +6,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.map.CameraFit
 import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.RouteOverlay
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -18,7 +21,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
-import kotlin.coroutines.resume
 
 /**
  * Gera a imagem do mapa para o widget: um "retrato" do mapa 3D (ou 2D) com a rota
@@ -49,7 +51,10 @@ object SnapshotRenderer {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { cont ->
                     val snapshotter = MapSnapshotter(context, options)
-                    cont.invokeOnCancellation { snapshotter.cancel() }
+                    // o cancelamento pode chegar de outra thread (WorkManager cancelando a
+                    // atualização do widget), mas o MapLibre só aceita cancel() na principal
+                    val main = Handler(Looper.getMainLooper())
+                    cont.invokeOnCancellation { main.post { runCatching { snapshotter.cancel() } } }
                     snapshotter.start({ snapshot ->
                         val base = snapshot.bitmap.copy(Bitmap.Config.ARGB_8888, true)
                         drawRoute(base, stats, showNow) { lat, lon ->
