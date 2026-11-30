@@ -57,6 +57,9 @@ interface ExploreDao {
     @Query("SELECT id FROM explored_cells")
     fun observeCellIds(): Flow<List<Long>>
 
+    @Query("SELECT COUNT(*) FROM explored_cells")
+    fun observeCellCount(): Flow<Int>
+
     @Query("SELECT district, COUNT(*) AS cells, SUM(CASE WHEN kind = 0 THEN 1 ELSE 0 END) AS path FROM explored_cells GROUP BY district")
     suspend fun districtCounts(): List<DistrictCount>
 

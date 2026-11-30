@@ -236,6 +236,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         db.exploreDao().clearAllStreets()
         db.hotspotDao().clear()
         db.railDao().clearStations(); db.railDao().clearHops()
+        db.profileDao().clearFacts(); db.profileDao().clearUnlocks()
         WidgetUpdater.refreshNow(ctx)
     }
 

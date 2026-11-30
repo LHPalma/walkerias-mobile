@@ -2,6 +2,7 @@ package dev.lhpalma.walkerias.data
 
 import android.content.Context
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.data.profile.ProfileRepository
 import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.data.streets.StreetRepository
@@ -15,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Processa um dia gravado em etapas, sempre na mesma ordem: névoa (quadrados e bairros),
- * ruas e linhas. Cada etapa sabe aplicar um dia e apagar o que gravou; refazer tudo é apagar
+ * ruas, linhas e fatos do perfil. Cada etapa sabe aplicar um dia e apagar o que gravou; refazer tudo é apagar
  * todas as etapas e reaplicar os dias. Uma trava só garante que dois processamentos não se
  * misturem.
  */
@@ -54,8 +55,18 @@ object DayProcessor {
         }
     }
 
+    /** Fatos do dia para o perfil e as conquistas (depois das linhas, que carregam a rede). */
+    object Facts : Stage {
+        override val name = "fatos"
+        override suspend fun apply(db: TrackDatabase, index: DistrictIndex, day: Long, ex: DayExploration): GeoPoint? {
+            ProfileRepository.applyDay(db, day)
+            return null
+        }
+        override suspend fun clear(db: TrackDatabase) = ProfileRepository.clear(db)
+    }
+
     /** A ordem das etapas. */
-    val STAGES: List<Stage> = listOf(Fog, Streets, Rail)
+    val STAGES: List<Stage> = listOf(Fog, Streets, Rail, Facts)
 
     private const val PREFS = "explore"
     private val lock = Mutex()
@@ -127,5 +138,6 @@ object DayProcessor {
         }
         StreetRepository.requestIfMissing(context, s.regionsWifiOnly)
         RailRepository.ensureFresh(context)
+        ProfileRepository.ensureFresh(context)
     }
 }

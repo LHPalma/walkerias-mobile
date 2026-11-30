@@ -13,6 +13,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import dev.lhpalma.walkerias.data.hotspots.HotspotCheckIn
 import dev.lhpalma.walkerias.data.hotspots.HotspotDao
+import dev.lhpalma.walkerias.data.profile.AchievementUnlock
+import dev.lhpalma.walkerias.data.profile.DayFactRow
+import dev.lhpalma.walkerias.data.profile.ProfileDao
 import dev.lhpalma.walkerias.data.rail.RailDao
 import dev.lhpalma.walkerias.data.rail.RailHopDone
 import dev.lhpalma.walkerias.data.rail.RailStationVisit
@@ -74,6 +77,10 @@ interface TrackDao {
     @Query("DELETE FROM track_points WHERE source = :source")
     suspend fun deleteBySource(source: String)
 
+    /** Dias com pontos do app ou da simulação (o histórico do Google não entra no perfil). */
+    @Query("SELECT DISTINCT day FROM track_points WHERE source IN ('app', 'demo') ORDER BY day")
+    fun observeAppDays(): Flow<List<Long>>
+
     @Query("SELECT DISTINCT day FROM track_points WHERE source = :source")
     suspend fun daysWithSource(source: String): List<Long>
 
@@ -83,16 +90,17 @@ interface TrackDao {
 
 @Database(
     entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, HotspotCheckIn::class,
-        RailStationVisit::class, RailHopDone::class],
-    version = 7,
+        RailStationVisit::class, RailHopDone::class, DayFactRow::class, AchievementUnlock::class],
+    version = 8,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
     // v4: exploração (quadrados liberados e presença nos bairros).
     // v5: ruas andadas.
     // v6: check-ins nos hotspots.
     // v7: coleção de linhas (estações e trechos).
+    // v8: perfil (fatos do dia e conquistas desbloqueadas).
     // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
@@ -100,6 +108,7 @@ abstract class TrackDatabase : RoomDatabase() {
     abstract fun exploreDao(): ExploreDao
     abstract fun hotspotDao(): HotspotDao
     abstract fun railDao(): RailDao
+    abstract fun profileDao(): ProfileDao
 
     companion object {
         @Volatile private var instance: TrackDatabase? = null
