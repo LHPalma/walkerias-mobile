@@ -242,4 +242,46 @@ class BusTest {
         val merged = BusNetwork.merge(net, listOf("SP: OSM" to osm))!!
         assertEquals(listOf("100-10-0", "200-10-0", "osm:r6"), merged.patterns.map { it.id })
     }
+
+    // ---- busca de linhas
+
+    private val twoWay = BusNetwork("Teste", "teste", "2026-11-29", stops, listOf(
+        pattern("100-10-0", "100-10", listOf(0, 1, 2, 3, 4, 5, 6)),
+        pattern("100-10-1", "100-10", listOf(6, 5, 4, 3, 2, 1, 0)),
+        pattern("200-10-0", "200-10", listOf(0, 1, 2, 7, 8)),
+    ))
+
+    private fun tripAt(fromN: Double, toN: Double) = BusTrip(
+        1, 0, 1, 1000.0, Modes.BUS, null, null, emptyList(), false, 0.0,
+        startLat = lat(fromN), startLon = lon0, endLat = lat(toN), endLon = lon0,
+    )
+
+    @Test fun buscaPorNumeroENomeSemAcento() {
+        assertEquals(listOf("100-10"), BusLineSearch.search(twoWay, "100").map { it.code })
+        assertEquals(listOf("100-10", "200-10"), BusLineSearch.search(twoWay, "linha").map { it.code })
+        val withAccent = BusNetwork("T", "", "", stops, listOf(BusPattern("p", "454", "Estr. das Lágrimas - Centro", "", "", intArrayOf(0, 1), intArrayOf(0, 0), doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 0.0))))
+        assertEquals(1, BusLineSearch.search(withAccent, "lagrimas").size)
+    }
+
+    @Test fun semTextoMostraSoAsLinhasPertoDaViagemComAsDuasPontasPrimeiro() {
+        // de s0 até e1 (leste): a 200 passa nas duas pontas, a 100 só no começo
+        val trip = tripAt(0.0, 600.0).copy(endLon = lon(600.0))
+        val hits = BusLineSearch.search(twoWay, "", trip)
+        assertEquals(listOf("200-10", "100-10"), hits.map { it.code })
+        assertTrue(hits[0].nearEndM != null && hits[1].nearEndM == null)
+        assertTrue(BusLineSearch.search(twoWay, "", null).isEmpty())
+    }
+
+    @Test fun escolherALinhaAchaOSentidoEOsPontos() {
+        val down = BusLineSearch.fit(twoWay, "100-10", tripAt(1510.0, 290.0))!!
+        assertEquals("100-10-1", twoWay.patterns[down.pattern].id) // volta: de s5 até s1
+        assertEquals(listOf(5, 1), listOf(twoWay.patterns[down.pattern].stops[down.from], twoWay.patterns[down.pattern].stops[down.to]))
+        val up = BusLineSearch.fit(twoWay, "100-10", tripAt(290.0, 1510.0))!!
+        assertEquals("100-10-0", twoWay.patterns[up.pattern].id)
+        // a 200 não chega perto de s6
+        assertEquals(null, BusLineSearch.fit(twoWay, "200-10", tripAt(0.0, 1800.0)))
+        // a resposta com a linha achada conta como viagem dela
+        val r = Bus.resolve(twoWay, tripAt(290.0, 1510.0), BusChoice("100-10-0", up.from, up.to), emptySet()) as BusResolution.Ride
+        assertEquals(setOf(1, 5), Bus.credit(twoWay, r).first)
+    }
 }

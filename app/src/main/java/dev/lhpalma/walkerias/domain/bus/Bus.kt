@@ -162,6 +162,11 @@ data class BusTrip(
     val walkAround: Boolean,
     /** Distância do começo e do fim do trecho até os pontos da melhor linha. */
     val endpointsM: Double,
+    /** Começo e fim do trecho (para procurar a linha depois). */
+    val startLat: Double = 0.0,
+    val startLon: Double = 0.0,
+    val endLat: Double = 0.0,
+    val endLon: Double = 0.0,
 )
 
 /** O que fazer com uma viagem. */
@@ -230,6 +235,7 @@ object Bus {
             val starts = listOfNotNull(inside.first(), before)
             val ends = listOfNotNull(inside.last(), after)
             val manual = seg.mode in SURE_MODES
+            val sLat = inside.first().lat; val sLon = inside.first().lon; val eLat = inside.last().lat; val eLon = inside.last().lon
             fun nearest(ps: List<TrackPoint>, r: Double) = ps.flatMap { p -> net.near(p.lat, p.lon, r) }.minByOrNull { it.second }
             val boardNear = starts.flatMap { p -> net.near(p.lat, p.lon, STOP_RADIUS_M) }.groupBy { it.first }.mapValues { e -> e.value.minOf { it.second } }
             val alightNear = ends.flatMap { p -> net.near(p.lat, p.lon, STOP_RADIUS_M) }.groupBy { it.first }.mapValues { e -> e.value.minOf { it.second } }
@@ -241,6 +247,7 @@ object Bus {
                     day = day, startMillis = seg.startMillis, endMillis = seg.endMillis, distanceM = seg.distanceMeters, mode = seg.mode,
                     board = b?.first, alight = a?.first?.takeIf { it != b?.first }, candidates = emptyList(), walkAround = false,
                     endpointsM = listOfNotNull(b?.second, a?.second).average(),
+                    startLat = sLat, startLon = sLon, endLat = eLat, endLon = eLon,
                 )
             }
             if (boardNear.isEmpty() || alightNear.isEmpty()) { if (manual) manualTrip(); continue }
@@ -275,6 +282,7 @@ object Bus {
                         day = day, startMillis = seg.startMillis, endMillis = seg.endMillis, distanceM = seg.distanceMeters, mode = seg.mode,
                         board = b.key, alight = a.key, candidates = emptyList(), walkAround = walkBefore && walkAfter,
                         endpointsM = (b.value + a.value) / 2,
+                        startLat = sLat, startLon = sLon, endLat = eLat, endLon = eLon,
                     )
                 }
                 continue
@@ -284,6 +292,7 @@ object Bus {
                 board = boardNear.minBy { it.value }.key, alight = alightNear.minBy { it.value }.key,
                 candidates = ranked.map { it.first }, walkAround = walkBefore && walkAfter,
                 endpointsM = ranked.first().second / 2,
+                startLat = sLat, startLon = sLon, endLat = eLat, endLon = eLon,
             )
         }
         return out
@@ -350,6 +359,82 @@ object Bus {
 }
 
 /** Como um ponto está na coleção. */
+/** Uma linha achada na busca: código, nome, viagens-padrão e quão perto passa da viagem. */
+data class BusLineHit(
+    val code: String,
+    val name: String,
+    val patterns: List<Int>,
+    /** Distância até o começo e até o fim da viagem (null = não passa a até [BusLineSearch.NEAR_M]). */
+    val nearStartM: Double? = null,
+    val nearEndM: Double? = null,
+    /** A viagem encaixa nela (sentido certo, embarque antes da descida). */
+    val fits: Boolean = false,
+)
+
+/** Busca de linhas pelo código ou nome, com as que passam perto da viagem primeiro. */
+object BusLineSearch {
+    /** Linha "passa perto" se tem ponto a até isso do começo ou do fim da viagem. */
+    const val NEAR_M = 400.0
+
+    private fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+
+    /**
+     * Linhas que batem com [query] (todas as palavras no código ou no nome). Com uma viagem,
+     * as que passam perto do começo e do fim vêm primeiro; com a busca vazia, só essas.
+     */
+    fun search(net: BusNetwork, query: String, trip: BusTrip? = null, limit: Int = 40): List<BusLineHit> {
+        val words = norm(query).split(Regex("\\s+")).filter { it.isNotBlank() }
+        fun nearCodes(lat: Double, lon: Double): Map<String, Double> {
+            if (lat == 0.0 && lon == 0.0) return emptyMap()
+            val out = HashMap<String, Double>()
+            for ((s, d) in net.near(lat, lon, NEAR_M)) for ((p, _) in net.byStop[s]) {
+                val c = net.patterns[p].code
+                if (d < (out[c] ?: Double.MAX_VALUE)) out[c] = d
+            }
+            return out
+        }
+        val ns = trip?.let { nearCodes(it.startLat, it.startLon) }.orEmpty()
+        val ne = trip?.let { nearCodes(it.endLat, it.endLon) }.orEmpty()
+        val hits = net.lines.mapNotNull { (code, pats) ->
+            val name = net.patterns[pats.first()].name
+            val text = norm("$code $name " + pats.joinToString(" ") { net.patterns[it].headsign })
+            if (words.isNotEmpty() && !words.all { it in text }) return@mapNotNull null
+            if (words.isEmpty() && code !in ns && code !in ne) return@mapNotNull null
+            val fits = trip != null && code in ns && code in ne && fit(net, code, trip) != null
+            BusLineHit(code, name, pats, ns[code], ne[code], fits)
+        }
+        return hits.sortedWith(
+            compareBy<BusLineHit> { if (it.fits) 0 else if (it.nearStartM != null && it.nearEndM != null) 1 else if (it.nearStartM != null || it.nearEndM != null) 2 else 3 }
+                .thenBy { (it.nearStartM ?: NEAR_M) + (it.nearEndM ?: NEAR_M) }
+                .thenBy { if (words.isNotEmpty() && norm(it.code).startsWith(words.first())) 0 else 1 }
+                .thenBy { it.code },
+        ).take(limit)
+    }
+
+    /**
+     * Encaixa a viagem numa linha escolhida: o sentido e os pontos de embarque e descida mais
+     * perto do começo e do fim (a até [NEAR_M]), com a descida depois do embarque. Null se a
+     * linha não passa perto das duas pontas.
+     */
+    fun fit(net: BusNetwork, code: String, trip: BusTrip): BusCandidate? {
+        var best: BusCandidate? = null; var bestCost = Double.MAX_VALUE
+        for (p in net.lines[code].orEmpty()) {
+            val pat = net.patterns[p]
+            val dStart = pat.stops.map { s -> Geo.distM(trip.startLat, trip.startLon, net.stops[s].lat, net.stops[s].lon) }
+            val dEnd = pat.stops.map { s -> Geo.distM(trip.endLat, trip.endLon, net.stops[s].lat, net.stops[s].lon) }
+            for (from in pat.stops.indices) {
+                if (dStart[from] > NEAR_M) continue
+                for (to in (from + 1) until pat.stops.size) {
+                    if (dEnd[to] > NEAR_M) continue
+                    val cost = dStart[from] + dEnd[to]
+                    if (cost < bestCost) { bestCost = cost; best = BusCandidate(p, from, to, 0.0) }
+                }
+            }
+        }
+        return best
+    }
+}
+
 /** Em ordem de força: um estado mais forte substitui um mais fraco no mesmo ponto. */
 enum class BusStopState { UNKNOWN, PENDING, PASSED, MANUAL, BOARDED }
 
