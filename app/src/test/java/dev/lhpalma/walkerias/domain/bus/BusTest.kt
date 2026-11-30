@@ -165,15 +165,33 @@ class BusTest {
         val (n, trip) = bareRide(Modes.VEHICLE, withLoose)
         trip!!
         assertTrue(trip.candidates.isEmpty())
-        assertEquals("osm:1", n.stops[trip.board].id); assertEquals("osm:2", n.stops[trip.alight].id)
+        assertEquals("osm:1", n.stops[trip.board!!].id); assertEquals("osm:2", n.stops[trip.alight!!].id)
         assertEquals(BusResolution.Pending, Bus.resolve(n, trip, null, emptySet()))
         assertEquals(setOf(trip.board, trip.alight), Bus.credit(n, Bus.resolve(n, trip, BusChoice(BusChoice.OTHER), emptySet())).first)
     }
 
-    @Test fun onibusCorrigidoAMaoContaSemLinha() {
+    @Test fun onibusCorrigidoAMaoSemLinhaPerguntaQualFoi() {
         val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to only(loose)))!!
         val (n, trip) = bareRide(Modes.BUS, withLoose)
-        assertTrue(Bus.resolve(n, trip!!, null, emptySet()) is BusResolution.Other)
+        assertEquals(BusResolution.Pending, Bus.resolve(n, trip!!, null, emptySet()))
+        val other = Bus.resolve(n, trip, BusChoice(BusChoice.OTHER, label = "454 EMTU"), emptySet())
+        assertEquals(2, Bus.credit(n, other).first.size)
+    }
+
+    @Test fun onibusCorrigidoAMaoLongeDePontoConhecidoAindaVaiParaAConfirmar() {
+        // de s6 (1800 m) até 3000 m, onde não há ponto nenhum: só a ponta de cima tem ponto
+        val t = Track()
+        t.at(); t.north(1800.0, steps = 30, stepSeconds = 10)
+        val w = t.now
+        t.north(1200.0, steps = 20, stepSeconds = 15)
+        val segs = listOf(seg(t, t.points.first().timestamp, w, 1800.0, Modes.WALKING), seg(t, w + 1, t.now, 1200.0, Modes.BUS))
+        val trip = Bus.trips(net, t.day, t.points, segs).single { it.distanceM == 1200.0 }
+        assertEquals(6, trip.board); assertEquals(null, trip.alight)
+        assertEquals(BusResolution.Pending, Bus.resolve(net, trip, null, emptySet()))
+        assertEquals(setOf(6), Bus.credit(net, Bus.resolve(net, trip, BusChoice(BusChoice.OTHER), emptySet())).first)
+        // o mesmo trecho como veículo genérico não pergunta nada (poderia ser carro)
+        val car = listOf(segs[0], segs[1].copy(mode = Modes.VEHICLE))
+        assertTrue(Bus.trips(net, t.day, t.points, car).none { it.distanceM == 1200.0 })
     }
 
     @Test fun pontoComLinhaQueNaoBateNaoPerguntaSemLinha() {
