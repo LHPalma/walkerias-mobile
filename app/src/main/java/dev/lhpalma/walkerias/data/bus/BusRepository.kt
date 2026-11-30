@@ -52,7 +52,7 @@ data class BusStopVisit(@PrimaryKey val stop: String, val visitedMillis: Long?, 
 @Entity(tableName = "bus_hops", primaryKeys = ["pattern", "hop"])
 data class BusHopDone(val pattern: String, val hop: Int, val firstMillis: Long)
 
-/** Viagem esperando resposta. Refeita a cada processamento do dia. */
+/** Viagem esperando resposta. Refeita a cada processamento do dia. Ponta sem ponto perto = "". */
 @Entity(tableName = "bus_pending", indices = [Index("day")])
 data class BusPending(
     @PrimaryKey val startMillis: Long,
@@ -84,7 +84,12 @@ data class BusDecision(
     val prevMode: String?,
     val prevManual: Boolean,
     val millis: Long,
+    /** Nome da linha digitado em "outro ônibus" (ex.: "454 EMTU"). */
+    val label: String? = null,
 )
+
+/** Linha nomeada por você: viagens, pontos e a última vez. */
+data class BusLabelRow(val label: String, val trips: Int, val stops: String, val lastMillis: Long)
 
 /** Check-in manual num ponto. Fica mesmo quando a coleção é refeita. */
 @Entity(tableName = "bus_checkins", indices = [Index("stop")])
@@ -117,6 +122,8 @@ interface BusDao {
     @Query("SELECT * FROM bus_decisions WHERE startMillis = :start") suspend fun decision(start: Long): BusDecision?
     @Query("SELECT * FROM bus_decisions WHERE choice != 'car' AND choice != 'other'") suspend fun rides(): List<BusDecision>
     @Upsert suspend fun upsertDecision(d: BusDecision)
+    @Query("SELECT label, COUNT(*) AS trips, GROUP_CONCAT(board || ',' || alight) AS stops, MAX(startMillis) AS lastMillis FROM bus_decisions WHERE choice = 'other' AND label IS NOT NULL AND label != '' GROUP BY label")
+    fun observeLabels(): Flow<List<BusLabelRow>>
     @Query("DELETE FROM bus_decisions WHERE startMillis = :start") suspend fun deleteDecision(start: Long)
 
     @Insert suspend fun insertCheckIn(row: BusCheckInRow)
@@ -213,8 +220,8 @@ object BusCodec {
     }
 
     fun tripOf(net: BusNetwork, p: BusPending): BusTrip? {
-        val b = net.stopIndex[p.board] ?: return null
-        val a = net.stopIndex[p.alight] ?: return null
+        val b = net.stopIndex[p.board]; val a = net.stopIndex[p.alight]
+        if (b == null && a == null) return null
         return BusTrip(p.day, p.startMillis, p.endMillis, p.distanceM, p.mode, b, a, decodeCandidates(net, p.candidates), p.walkAround, p.endpointsM)
     }
 }
@@ -304,7 +311,7 @@ object BusRepository {
                 val r = Bus.resolve(net, trip, d?.let { BusChoice(it.choice, it.fromPos, it.toPos) }, habits)
                 if (r == BusResolution.Pending) {
                     pending += BusPending(
-                        trip.startMillis, day, trip.endMillis, trip.distanceM, trip.mode, net.stops[trip.board].id, net.stops[trip.alight].id,
+                        trip.startMillis, day, trip.endMillis, trip.distanceM, trip.mode, trip.board?.let { net.stops[it].id }.orEmpty(), trip.alight?.let { net.stops[it].id }.orEmpty(),
                         trip.walkAround, trip.endpointsM, BusCodec.encodeCandidates(net, trip.candidates),
                     )
                     continue
@@ -345,7 +352,7 @@ object BusRepository {
         val db = context.app.database
         val p = db.busDao().pending(startMillis) ?: return
         val seg = ExploreRepository.SOURCES.flatMap { db.timelineDao().segmentsOf(p.day, it) }.firstOrNull { it.startMillis == startMillis }
-        db.busDao().upsertDecision(BusDecision(startMillis, p.day, choice.choice, choice.from, choice.to, p.board, p.alight, seg?.mode, seg?.manual ?: false, System.currentTimeMillis()))
+        db.busDao().upsertDecision(BusDecision(startMillis, p.day, choice.choice, choice.from, choice.to, p.board, p.alight, seg?.mode, seg?.manual ?: false, System.currentTimeMillis(), choice.label?.trim()?.takeIf { it.isNotEmpty() }))
         if (seg != null) db.timelineDao().correctMode(seg.id, if (choice.choice == BusChoice.CAR) Modes.CAR else Modes.BUS)
         DayProcessor.process(context, p.day)
     }
