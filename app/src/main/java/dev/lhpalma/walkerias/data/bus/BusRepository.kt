@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ponto com a primeira vez que embarcou/desceu nele e a primeira que passou por ele de ônibus. */
@@ -128,35 +129,37 @@ interface BusDao {
     @Query("DELETE FROM bus_checkins") suspend fun clearCheckIns()
 }
 
-/** Pontos de ônibus de uma cidade no OpenStreetMap (para cidades sem GTFS). */
-object OverpassBusStops {
-    fun query(areaId: Long) =
-        "[out:json][timeout:120];area($areaId)->.a;(node(area.a)[\"highway\"=\"bus_stop\"];" +
-            "node(area.a)[\"public_transport\"=\"platform\"][\"bus\"=\"yes\"];);out;"
-
-    fun parse(text: String): List<BusStop> {
-        val els = JSONObject(text).getJSONArray("elements")
-        val out = LinkedHashMap<String, BusStop>()
-        for (i in 0 until els.length()) {
-            val e = els.getJSONObject(i)
-            if (e.optString("type") != "node") continue
-            val tags = e.optJSONObject("tags")
-            val name = listOf("name", "ref", "description").firstNotNullOfOrNull { k -> tags?.optString(k)?.takeIf { it.isNotBlank() } } ?: "Ponto de ônibus"
-            val id = "osm:" + e.getLong("id")
-            out[id] = BusStop(id, name.trim(), e.getDouble("lat"), e.getDouble("lon"))
-        }
-        return out.values.toList()
-    }
-}
-
 /** Lê `assets/bus/<cidade>.json` (gerado por tools/bus/build.py) e os pontos baixados do OSM. */
 object BusCodec {
-    /** Pacote só com pontos (sem linhas), no mesmo formato do embutido. */
-    fun encodeStops(city: String, source: String, built: String, stops: List<BusStop>): String {
-        val st = org.json.JSONArray()
-        stops.forEach { s -> st.put(org.json.JSONArray().put(s.id).put(s.name).put(s.lat).put(s.lon)) }
+    /** Pacote de uma cidade (pontos e linhas), no mesmo formato do embutido. [skipped]: linhas incompletas. */
+    fun encode(city: String, source: String, built: String, stops: List<BusStop>, patterns: List<BusPattern> = emptyList(), skipped: List<String> = emptyList()): String {
+        val st = JSONArray()
+        stops.forEach { s -> st.put(JSONArray().put(s.id).put(s.name).put(s.lat).put(s.lon)) }
+        val ls = JSONArray()
+        patterns.forEach { p ->
+            ls.put(JSONObject().put("id", p.id).put("c", p.code).put("n", p.name).put("h", p.headsign).put("col", p.color)
+                .put("s", JSONArray(p.stops.toList())).put("k", JSONArray(p.k.toList())).put("p", encodePolyline(p.lat, p.lon)))
+        }
         return JSONObject().put("v", 1).put("city", city).put("source", source).put("built", built)
-            .put("stops", st).put("lines", org.json.JSONArray()).toString()
+            .put("stops", st).put("lines", ls).put("skipped", JSONArray(skipped)).toString()
+    }
+
+    /** Linhas que vieram incompletas do OSM (só para mostrar). */
+    fun skipped(text: String): List<String> = JSONObject(text).optJSONArray("skipped")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+
+    /** Polyline do Google com precisão 1e5. */
+    fun encodePolyline(la: DoubleArray, lo: DoubleArray): String {
+        val sb = StringBuilder(); var plat = 0L; var plon = 0L
+        for (i in la.indices) {
+            val ilat = Math.round(la[i] * 1e5); val ilon = Math.round(lo[i] * 1e5)
+            for (v0 in longArrayOf(ilat - plat, ilon - plon)) {
+                var v = if (v0 < 0) (v0 shl 1).inv() else v0 shl 1
+                while (v >= 0x20) { sb.append(((0x20L or (v and 0x1f)) + 63).toInt().toChar()); v = v shr 5 }
+                sb.append((v + 63).toInt().toChar())
+            }
+            plat = ilat; plon = ilon
+        }
+        return sb.toString()
     }
 
     fun decode(text: String): BusNetwork {
@@ -240,13 +243,14 @@ object BusRepository {
     /** Lê de novo o pacote embutido e os pontos baixados (depois de baixar uma cidade). */
     suspend fun reload(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
         val base = runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
-        val extras = downloaded(context).map { (_, n) -> credit(n) to n.stops }
+        val extras = downloaded(context).map { (_, n) -> credit(n) to n }
         BusNetwork.merge(base, extras).also { _net.value = it }
     }
 
     private fun credit(n: BusNetwork): String {
         val date = runCatching { java.time.LocalDate.parse(n.built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(n.built)
-        return "${n.city}: pontos © colaboradores do OpenStreetMap (baixados em $date)"
+        val lines = n.patterns.map { it.code }.distinct().size
+        return "${n.city}: ${if (lines > 0) "$lines linhas e " else ""}pontos © colaboradores do OpenStreetMap (baixados em $date)"
     }
 
     /** Cidades com pontos baixados do OSM: área -> pontos daquela cidade. */
@@ -256,18 +260,25 @@ object BusRepository {
             runCatching { area to BusCodec.decode(f.readText()) }.getOrNull()
         }
 
+    /** Linhas incompletas no OSM de uma cidade baixada (área -> nomes). */
+    fun skipped(context: Context): Map<Long, List<String>> =
+        File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+            val area = f.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
+            runCatching { area to BusCodec.skipped(f.readText()) }.getOrNull()
+        }.toMap()
+
     /**
-     * Baixa os pontos de ônibus de uma cidade do OpenStreetMap, junta à coleção e reprocessa a
-     * etapa de ônibus (viagens antigas por lá viram "a confirmar"). Devolve quantos pontos vieram.
+     * Baixa os ônibus de uma cidade do OpenStreetMap (pontos e as linhas completas), junta à
+     * coleção e reprocessa a etapa de ônibus. Devolve os pontos, as linhas e as incompletas.
      */
-    suspend fun downloadStops(context: Context, areaId: Long, city: String): Int = withContext(Dispatchers.IO) {
-        val stops = OverpassBusStops.parse(Overpass.query(OverpassBusStops.query(areaId)))
+    suspend fun downloadCity(context: Context, areaId: Long, city: String): OsmBusCity = withContext(Dispatchers.IO) {
+        val osm = OverpassBus.parse(Overpass.query(OverpassBus.query(areaId)))
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        File(dir, "$areaId.json").writeText(BusCodec.encodeStops(city, "OpenStreetMap", java.time.LocalDate.now().toString(), stops))
+        File(dir, "$areaId.json").writeText(BusCodec.encode(city, "OpenStreetMap", java.time.LocalDate.now().toString(), osm.stops, osm.patterns, osm.skipped))
         reload(context)
         RailRepository.load(context)
         DayProcessor.rebuildStage(context.app.database, DayProcessor.BusStage)
-        stops.size
+        osm
     }
 
     /** Para testes. */

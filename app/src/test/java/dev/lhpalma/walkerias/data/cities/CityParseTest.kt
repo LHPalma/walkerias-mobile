@@ -2,7 +2,7 @@ package dev.lhpalma.walkerias.data.cities
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lhpalma.walkerias.data.bus.BusCodec
-import dev.lhpalma.walkerias.data.bus.OverpassBusStops
+import dev.lhpalma.walkerias.data.bus.OverpassBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,11 +29,11 @@ class CityParseTest {
           {"type":"node","id":11,"lat":-23.63,"lon":-46.56,"tags":{"highway":"bus_stop"}},
           {"type":"node","id":10,"lat":-23.62,"lon":-46.55,"tags":{"public_transport":"platform","bus":"yes"}}
         ]}"""
-        val stops = OverpassBusStops.parse(json)
+        val stops = OverpassBus.parse(json).stops
         assertEquals(listOf("osm:10", "osm:11"), stops.map { it.id })
         assertEquals("Ponto de ônibus", stops[1].name)
-        assertTrue(OverpassBusStops.query(3600298170).contains("area(3600298170)"))
-        val net = BusCodec.decode(BusCodec.encodeStops("São Caetano do Sul", "OpenStreetMap", "2026-11-29", stops))
+        assertTrue(OverpassBus.query(3600298170).contains("area(3600298170)"))
+        val net = BusCodec.decode(BusCodec.encode("São Caetano do Sul", "OpenStreetMap", "2026-11-29", stops))
         assertEquals("São Caetano do Sul", net.city)
         assertEquals(2, net.stops.size)
         assertTrue(net.patterns.isEmpty())

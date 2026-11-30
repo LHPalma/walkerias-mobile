@@ -98,32 +98,43 @@ class BusNetwork(
         const val SAME_STOP_M = 15.0
 
         /**
-         * Junta ao pacote [base] os pontos soltos de outras cidades ([extras]: crédito e pontos),
-         * sem repetir ponto que já existe. As linhas do pacote continuam com os mesmos índices.
+         * Junta ao pacote [base] os ônibus de outras cidades ([extras]: crédito e rede, com
+         * pontos e, se houver, linhas), sem repetir ponto que já existe: ponto a menos de
+         * [SAME_STOP_M] de outro vira o mesmo ponto, também nas linhas. As linhas do pacote
+         * continuam com os mesmos índices.
          */
-        fun merge(base: BusNetwork?, extras: List<Pair<String, List<BusStop>>>): BusNetwork? {
+        fun merge(base: BusNetwork?, extras: List<Pair<String, BusNetwork>>): BusNetwork? {
             if (extras.isEmpty()) return base
             val stops = ArrayList(base?.stops.orEmpty())
+            val patterns = ArrayList(base?.patterns.orEmpty())
             val cellLat = SAME_STOP_M / Geo.M_PER_DEG_LAT; val cellLon = SAME_STOP_M / Geo.M_PER_DEG_LON
-            fun cell(lat: Double, lon: Double) = floor(lat / cellLat).toLong() * 1_000_003L + floor(lon / cellLon).toLong()
-            val grid = HashMap<Long, MutableList<BusStop>>()
-            fun add(s: BusStop) { grid.getOrPut(cell(s.lat, s.lon)) { ArrayList(1) } += s }
-            stops.forEach(::add)
-            val ids = stops.mapTo(HashSet()) { it.id }
-            fun taken(s: BusStop): Boolean {
+            fun key(r: Long, c: Long) = r * 1_000_003L + c
+            val grid = HashMap<Long, MutableList<Int>>()
+            fun add(i: Int) { val s = stops[i]; grid.getOrPut(key(floor(s.lat / cellLat).toLong(), floor(s.lon / cellLon).toLong())) { ArrayList(1) } += i }
+            stops.indices.forEach(::add)
+            val ids = HashMap<String, Int>(); stops.forEachIndexed { i, s -> ids[s.id] = i }
+            fun same(s: BusStop): Int? {
+                ids[s.id]?.let { return it }
                 val r = floor(s.lat / cellLat).toLong(); val c = floor(s.lon / cellLon).toLong()
-                for (dr in -1L..1L) for (dc in -1L..1L) {
-                    val near = grid[(r + dr) * 1_000_003L + (c + dc)] ?: continue
-                    if (near.any { Geo.distM(it.lat, it.lon, s.lat, s.lon) <= SAME_STOP_M }) return true
+                var best: Int? = null; var bd = SAME_STOP_M
+                for (dr in -1L..1L) for (dc in -1L..1L) for (i in grid[key(r + dr, c + dc)].orEmpty()) {
+                    val d = Geo.distM(stops[i].lat, stops[i].lon, s.lat, s.lon)
+                    if (d <= bd) { bd = d; best = i }
                 }
-                return false
+                return best
             }
-            for ((_, list) in extras) for (s in list) {
-                if (s.id in ids || taken(s)) continue
-                stops += s; ids += s.id; add(s)
+            for ((_, net) in extras) {
+                val map = IntArray(net.stops.size)
+                net.stops.forEachIndexed { j, s ->
+                    map[j] = same(s) ?: run { stops += s; ids[s.id] = stops.size - 1; add(stops.size - 1); stops.size - 1 }
+                }
+                for (p in net.patterns) {
+                    if (patterns.any { it.id == p.id }) continue
+                    patterns += BusPattern(p.id, p.code, p.name, p.headsign, p.color, IntArray(p.stops.size) { map[p.stops[it]] }, p.k, p.lat, p.lon)
+                }
             }
             return BusNetwork(
-                base?.city ?: extras.first().first, base?.source.orEmpty(), base?.built.orEmpty(), stops, base?.patterns.orEmpty(),
+                base?.city ?: extras.first().second.city, base?.source.orEmpty(), base?.built.orEmpty(), stops, patterns,
                 base?.credits.orEmpty() + extras.map { it.first },
             )
         }

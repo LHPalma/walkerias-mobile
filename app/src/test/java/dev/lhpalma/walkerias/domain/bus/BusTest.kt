@@ -158,9 +158,10 @@ class BusTest {
     }
 
     private val loose = listOf(BusStop("osm:1", "Rua Norte, 2400", lat(2400.0), lon0), BusStop("osm:2", "Rua Norte, 3600", lat(3600.0), lon0))
+    private fun only(stops: List<BusStop>) = BusNetwork("Teste", "", "", stops, emptyList())
 
     @Test fun pontoSoltoViraAConfirmarSemLinha() {
-        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to loose))!!
+        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to only(loose)))!!
         val (n, trip) = bareRide(Modes.VEHICLE, withLoose)
         trip!!
         assertTrue(trip.candidates.isEmpty())
@@ -170,7 +171,7 @@ class BusTest {
     }
 
     @Test fun onibusCorrigidoAMaoContaSemLinha() {
-        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to loose))!!
+        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to only(loose)))!!
         val (n, trip) = bareRide(Modes.BUS, withLoose)
         assertTrue(Bus.resolve(n, trip!!, null, emptySet()) is BusResolution.Other)
     }
@@ -189,13 +190,27 @@ class BusTest {
 
     @Test fun juntarNaoRepetePontoQueJaExiste() {
         val dup = BusStop("osm:9", "Rua Norte, 300 (OSM)", lat(305.0), lon0) // 5 m do s1
-        val merged = BusNetwork.merge(net, listOf("Teste: OSM" to loose + dup))!!
+        val merged = BusNetwork.merge(net, listOf("Teste: OSM" to only(loose + dup)))!!
         assertEquals(net.stops.size + 2, merged.stops.size)
         assertEquals(net.patterns.size, merged.patterns.size)
         assertEquals(listOf("Teste: OSM"), merged.credits)
         assertTrue(merged.bare(merged.stopIndex.getValue("osm:1")))
         assertTrue(!merged.bare(1))
         // sem pacote de linhas, só pontos soltos
-        assertEquals(2, BusNetwork.merge(null, listOf("X" to loose))!!.stops.size)
+        assertEquals(2, BusNetwork.merge(null, listOf("X" to only(loose)))!!.stops.size)
+    }
+
+    @Test fun juntarLinhasDeOutraCidadeRemapeiaOsPontos() {
+        // linha do OSM com o primeiro ponto em cima do s6 (vira o mesmo ponto) e dois novos
+        val a = BusStop("osm:10", "Rua Norte, 1800 (OSM)", lat(1805.0), lon0)
+        val st = listOf(a) + loose
+        val la = st.map { it.lat }.toDoubleArray(); val lo = st.map { it.lon }.toDoubleArray()
+        val osm = BusNetwork("Outra", "", "", st, listOf(BusPattern("osm:r1", "10", "Linha 10", "", "", intArrayOf(0, 1, 2), intArrayOf(0, 1, 1), la, lo)))
+        val merged = BusNetwork.merge(net, listOf("Outra: OSM" to osm))!!
+        val p = merged.patterns.last()
+        assertEquals("osm:r1", p.id)
+        assertEquals(6, p.stops[0]) // s6
+        assertEquals(listOf("osm:1", "osm:2"), listOf(merged.stops[p.stops[1]].id, merged.stops[p.stops[2]].id))
+        assertTrue(!merged.bare(merged.stopIndex.getValue("osm:1")))
     }
 }

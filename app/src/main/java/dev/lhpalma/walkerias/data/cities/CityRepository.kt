@@ -14,6 +14,7 @@ import dev.lhpalma.walkerias.BuildConfig
 import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.data.bus.BusRepository
+import dev.lhpalma.walkerias.data.bus.OsmBusCity
 import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.data.streets.StreetRepository
 import dev.lhpalma.walkerias.domain.regions.DistrictSet
@@ -85,7 +86,7 @@ object CityRepository {
 
     fun downloadBus(context: Context, set: DistrictSet) {
         enqueue(context, "bus-${set.osmAreaId}", workDataOf(CityDownloadWorker.KIND to "bus", "area" to set.osmAreaId, "name" to set.city))
-        _status.value = "Baixando os pontos de ônibus de ${set.city}…"
+        _status.value = "Baixando os ônibus de ${set.city}…"
     }
 
     fun downloadStreets(context: Context, set: DistrictSet) = StreetRepository.want(context, set.districts.map { it.id })
@@ -115,14 +116,14 @@ class CityDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
                     CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados.")
                     DayProcessor.rebuild(ctx, RegionRepository.index.value)
                     if (set.osmAreaId != RegionRepository.embeddedAreaId) {
-                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados. Baixando os pontos de ônibus…")
-                        val n = BusRepository.downloadStops(ctx, set.osmAreaId, set.city)
-                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros e $n pontos de ônibus baixados.")
+                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados. Baixando os ônibus…")
+                        val osm = BusRepository.downloadCity(ctx, set.osmAreaId, set.city)
+                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros e ${busText(osm)}.")
                     }
                 }
                 "bus" -> {
-                    val n = BusRepository.downloadStops(ctx, inputData.getLong("area", 0L), name)
-                    CityRepository.setStatus("$name: $n pontos de ônibus baixados.")
+                    val osm = BusRepository.downloadCity(ctx, inputData.getLong("area", 0L), name)
+                    CityRepository.setStatus("$name: ${busText(osm)}.")
                 }
             }
             Result.success()
@@ -134,5 +135,14 @@ class CityDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
-    companion object { const val KIND = "kind" }
+    companion object {
+        const val KIND = "kind"
+
+        /** "239 pontos e 9 linhas de ônibus (2 incompletas no OSM ficaram de fora)". */
+        fun busText(osm: OsmBusCity): String {
+            val lines = osm.patterns.map { it.code }.distinct().size
+            return "${osm.stops.size} pontos e $lines linha${if (lines == 1) "" else "s"} de ônibus" +
+                if (osm.skipped.isNotEmpty()) " (${osm.skipped.size} incompleta${if (osm.skipped.size == 1) "" else "s"} no OpenStreetMap ficou de fora)" else ""
+        }
+    }
 }
