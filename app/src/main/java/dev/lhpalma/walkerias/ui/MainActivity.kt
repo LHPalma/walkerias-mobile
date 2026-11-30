@@ -36,16 +36,17 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val explore: ExploreViewModel by viewModels()
     private val diag: DiagnosticsViewModel by viewModels()
+    private val profile: ProfileViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag) } }
+        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag, profile) } }
     }
 }
 
 @Composable
-private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel) {
+private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel, profile: ProfileViewModel) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val day by vm.selectedDay.collectAsStateWithLifecycle()
@@ -70,6 +71,7 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
     val checkIn by explore.checkIn.collectAsStateWithLifecycle()
     val railSummary by explore.rail.collectAsStateWithLifecycle()
     val health by diag.health.collectAsStateWithLifecycle()
+    val profileSummary by profile.summary.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
@@ -123,6 +125,7 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
                     yearDistances = yearDistances,
                     onPickerYear = vm::showPickerYear,
                 )
+                Tab.PERFIL -> ProfileScreen(summary = profileSummary, name = settings.profileName, onName = profile::setName)
                 Tab.AJUSTES -> AjustesScreen(
                     settings = settings,
                     onMapMode = vm::setMapMode,
