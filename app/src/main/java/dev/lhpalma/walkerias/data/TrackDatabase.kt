@@ -98,7 +98,7 @@ interface TrackDao {
     entities = [TrackPoint::class, ActivitySegment::class, Visit::class, PlaceName::class, MotionHintEntity::class, ExploredCell::class, DistrictVisit::class, StreetProgress::class, HotspotCheckIn::class,
         RailStationVisit::class, RailHopDone::class, DayFactRow::class, AchievementUnlock::class,
         BusStopVisit::class, BusHopDone::class, BusPending::class, BusDecision::class, BusCheckInRow::class],
-    version = 10,
+    version = 11,
     exportSchema = true,
     // v2: deslocamentos com meio de transporte, visitas e cache de nomes (tabelas novas).
     // v4: exploração (quadrados liberados e presença nos bairros).
@@ -108,8 +108,9 @@ interface TrackDao {
     // v8: perfil (fatos do dia e conquistas desbloqueadas).
     // v9: coleção de ônibus (pontos, trechos, a confirmar, respostas e check-ins).
     // v10: nome da linha nas respostas "outro ônibus".
+    // v11: começo e fim das viagens a confirmar (para procurar a linha).
     // v3: confiança e correção manual nos deslocamentos; eventos de movimento do Android.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class TrackDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao

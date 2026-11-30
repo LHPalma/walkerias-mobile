@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.data.bus
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -68,6 +69,10 @@ data class BusPending(
     val endpointsM: Double,
     /** "viagemPadrão,de,até,quantoBate;..." */
     val candidates: String,
+    @ColumnInfo(defaultValue = "0") val startLat: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val startLon: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val endLat: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val endLon: Double = 0.0,
 )
 
 /**
@@ -224,7 +229,7 @@ object BusCodec {
     fun tripOf(net: BusNetwork, p: BusPending): BusTrip? {
         val b = net.stopIndex[p.board]; val a = net.stopIndex[p.alight]
         if (b == null && a == null) return null
-        return BusTrip(p.day, p.startMillis, p.endMillis, p.distanceM, p.mode, b, a, decodeCandidates(net, p.candidates), p.walkAround, p.endpointsM)
+        return BusTrip(p.day, p.startMillis, p.endMillis, p.distanceM, p.mode, b, a, decodeCandidates(net, p.candidates), p.walkAround, p.endpointsM, p.startLat, p.startLon, p.endLat, p.endLon)
     }
 }
 
@@ -337,6 +342,7 @@ object BusRepository {
                     pending += BusPending(
                         trip.startMillis, day, trip.endMillis, trip.distanceM, trip.mode, trip.board?.let { net.stops[it].id }.orEmpty(), trip.alight?.let { net.stops[it].id }.orEmpty(),
                         trip.walkAround, trip.endpointsM, BusCodec.encodeCandidates(net, trip.candidates),
+                        trip.startLat, trip.startLon, trip.endLat, trip.endLon,
                     )
                     continue
                 }
