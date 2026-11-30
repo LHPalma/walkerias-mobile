@@ -39,6 +39,9 @@ object RegionRepository {
     val status: StateFlow<String?> = _status
 
     @Volatile private var loaded = false
+    /** Área do OSM da cidade embutida no APK (São Paulo). */
+    @Volatile var embeddedAreaId = 0L
+        private set
 
     suspend fun load(context: Context): DistrictIndex = withContext(Dispatchers.IO) {
         if (!loaded) reload(context)
@@ -49,7 +52,7 @@ object RegionRepository {
         val sets = LinkedHashMap<Long, DistrictSet>()
         runCatching {
             context.assets.open(ASSET).use { RegionCodec.decode(it.readBytes().toString(Charsets.UTF_8)) }
-        }.getOrNull()?.let { sets[it.osmAreaId] = it }
+        }.getOrNull()?.let { sets[it.osmAreaId] = it; embeddedAreaId = it.osmAreaId }
         File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }?.forEach { f ->
             runCatching { RegionCodec.decode(f.readText()) }.getOrNull()?.let { sets[it.osmAreaId] = it }
         }

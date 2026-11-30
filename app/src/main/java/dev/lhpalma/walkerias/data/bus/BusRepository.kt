@@ -15,6 +15,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.ExploreRepository
+import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.TrackDatabase
 import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.domain.Modes
@@ -30,6 +31,7 @@ import dev.lhpalma.walkerias.domain.bus.BusStop
 import dev.lhpalma.walkerias.domain.bus.BusTrip
 import dev.lhpalma.walkerias.domain.rail.Rail
 import dev.lhpalma.walkerias.location.Permissions
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,8 +128,37 @@ interface BusDao {
     @Query("DELETE FROM bus_checkins") suspend fun clearCheckIns()
 }
 
-/** Lê `assets/bus/<cidade>.json` (gerado por tools/bus/build.py). */
+/** Pontos de ônibus de uma cidade no OpenStreetMap (para cidades sem GTFS). */
+object OverpassBusStops {
+    fun query(areaId: Long) =
+        "[out:json][timeout:120];area($areaId)->.a;(node(area.a)[\"highway\"=\"bus_stop\"];" +
+            "node(area.a)[\"public_transport\"=\"platform\"][\"bus\"=\"yes\"];);out;"
+
+    fun parse(text: String): List<BusStop> {
+        val els = JSONObject(text).getJSONArray("elements")
+        val out = LinkedHashMap<String, BusStop>()
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i)
+            if (e.optString("type") != "node") continue
+            val tags = e.optJSONObject("tags")
+            val name = listOf("name", "ref", "description").firstNotNullOfOrNull { k -> tags?.optString(k)?.takeIf { it.isNotBlank() } } ?: "Ponto de ônibus"
+            val id = "osm:" + e.getLong("id")
+            out[id] = BusStop(id, name.trim(), e.getDouble("lat"), e.getDouble("lon"))
+        }
+        return out.values.toList()
+    }
+}
+
+/** Lê `assets/bus/<cidade>.json` (gerado por tools/bus/build.py) e os pontos baixados do OSM. */
 object BusCodec {
+    /** Pacote só com pontos (sem linhas), no mesmo formato do embutido. */
+    fun encodeStops(city: String, source: String, built: String, stops: List<BusStop>): String {
+        val st = org.json.JSONArray()
+        stops.forEach { s -> st.put(org.json.JSONArray().put(s.id).put(s.name).put(s.lat).put(s.lon)) }
+        return JSONObject().put("v", 1).put("city", city).put("source", source).put("built", built)
+            .put("stops", st).put("lines", org.json.JSONArray()).toString()
+    }
+
     fun decode(text: String): BusNetwork {
         val o = JSONObject(text)
         val st = o.getJSONArray("stops")
@@ -186,13 +217,16 @@ object BusCodec {
 }
 
 /**
- * Coleção de pontos de ônibus. Por enquanto só São Paulo (pacote embutido, do GTFS da SPTrans).
+ * Coleção de pontos de ônibus: São Paulo com linhas (pacote embutido, do GTFS da SPTrans) e
+ * pontos soltos de outras cidades baixados do OpenStreetMap pela tela CIDADES.
  * É a etapa "ônibus" do [DayProcessor]: cada dia vira viagens contadas ou "a confirmar".
  */
 object BusRepository {
     /** Mude quando a regra das viagens mudar: refaz a coleção. */
     const val VERSION = 1
     private const val ASSET = "bus/sao-paulo.json"
+    /** Pontos de outras cidades baixados do OSM: files/bus/<área>.json. */
+    private const val DIR = "bus"
     private const val PREFS = "explore"
 
     private val _net = MutableStateFlow<BusNetwork?>(null)
@@ -200,8 +234,40 @@ object BusRepository {
     private val lock = Mutex()
 
     suspend fun load(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
-        _net.value ?: runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }
-            .getOrNull()?.also { _net.value = it }
+        _net.value ?: reload(context)
+    }
+
+    /** Lê de novo o pacote embutido e os pontos baixados (depois de baixar uma cidade). */
+    suspend fun reload(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
+        val base = runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
+        val extras = downloaded(context).map { (_, n) -> credit(n) to n.stops }
+        BusNetwork.merge(base, extras).also { _net.value = it }
+    }
+
+    private fun credit(n: BusNetwork): String {
+        val date = runCatching { java.time.LocalDate.parse(n.built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(n.built)
+        return "${n.city}: pontos © colaboradores do OpenStreetMap (baixados em $date)"
+    }
+
+    /** Cidades com pontos baixados do OSM: área -> pontos daquela cidade. */
+    fun downloaded(context: Context): List<Pair<Long, BusNetwork>> =
+        File(context.filesDir, DIR).listFiles { f -> f.name.endsWith(".json") }.orEmpty().sortedBy { it.name }.mapNotNull { f ->
+            val area = f.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
+            runCatching { area to BusCodec.decode(f.readText()) }.getOrNull()
+        }
+
+    /**
+     * Baixa os pontos de ônibus de uma cidade do OpenStreetMap, junta à coleção e reprocessa a
+     * etapa de ônibus (viagens antigas por lá viram "a confirmar"). Devolve quantos pontos vieram.
+     */
+    suspend fun downloadStops(context: Context, areaId: Long, city: String): Int = withContext(Dispatchers.IO) {
+        val stops = OverpassBusStops.parse(Overpass.query(OverpassBusStops.query(areaId)))
+        val dir = File(context.filesDir, DIR).apply { mkdirs() }
+        File(dir, "$areaId.json").writeText(BusCodec.encodeStops(city, "OpenStreetMap", java.time.LocalDate.now().toString(), stops))
+        reload(context)
+        RailRepository.load(context)
+        DayProcessor.rebuildStage(context.app.database, DayProcessor.BusStage)
+        stops.size
     }
 
     /** Para testes. */
