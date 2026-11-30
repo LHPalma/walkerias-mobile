@@ -2,16 +2,18 @@ package dev.lhpalma.walkerias.data.bus
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lhpalma.walkerias.domain.bus.BusCandidate
+import dev.lhpalma.walkerias.domain.bus.BusNetwork
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** O pacote embutido de São Paulo abre e é coerente. */
+/** Os pacotes embutidos (SPTrans e linhas metropolitanas da ARTESP) abrem e são coerentes. */
 @RunWith(AndroidJUnit4::class)
 class BusCodecTest {
     private val net by lazy { BusCodec.decode(File("src/main/assets/bus/sao-paulo.json").readText()) }
+    private val metro by lazy { BusCodec.decode(File("src/main/assets/bus/artesp-rmsp.json").readText()) }
 
     @Test fun abreOPacoteDeSaoPaulo() {
         assertEquals("São Paulo", net.city)
@@ -22,6 +24,31 @@ class BusCodecTest {
             assertTrue(p.k.toList().zipWithNext().all { (a, b) -> b >= a })
             assertTrue(p.k.last() < p.lat.size)
         }
+    }
+
+    @Test fun abreAsLinhasMetropolitanas() {
+        assertTrue(metro.source.startsWith("ARTESP"))
+        assertTrue(metro.lines.size > 400)
+        for (p in metro.patterns) {
+            assertTrue(p.id.startsWith("artesp:"))
+            assertEquals(p.stops.size, p.k.size)
+            assertTrue(p.k.toList().zipWithNext().all { (a, b) -> b >= a })
+            assertTrue(p.k.last() < p.lat.size)
+        }
+        assertTrue(metro.stops.all { it.id.startsWith("artesp:") })
+        // a 494 (São Caetano – Terminal Sacomã), que não está no OSM, com nome legível
+        val l494 = metro.patterns.filter { it.code == "494" }
+        assertEquals(2, l494.size)
+        assertEquals("São Caetano do Sul (Terminal Rodoviário Nicolau Delic) - São Paulo (Terminal Sacomã)", l494.first().name)
+    }
+
+    @Test fun linhasMetropolitanasEntramNoPacoteDeSaoPaulo() {
+        val merged = BusNetwork.merge(net, listOf(BusRepository.metroCredit(metro) to metro))!!
+        assertTrue(merged.lines.containsKey("494"))
+        assertEquals(net.patterns.size + metro.patterns.size, merged.patterns.size)
+        // pontos que as duas redes têm (terminais, corredores) viram um só
+        assertTrue(merged.stops.size < net.stops.size + metro.stops.size)
+        assertTrue(merged.credits.single().startsWith("Linhas metropolitanas: ${metro.lines.size} linhas ARTESP"))
     }
 
     @Test fun pontosPertoDoTrechoDaLinha() {

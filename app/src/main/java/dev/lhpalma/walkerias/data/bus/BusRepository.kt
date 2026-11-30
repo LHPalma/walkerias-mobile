@@ -240,9 +240,11 @@ object BusCodec {
  * É a etapa "ônibus" do [DayProcessor]: cada dia vira viagens contadas ou "a confirmar".
  */
 object BusRepository {
-    /** Mude quando a regra das viagens mudar: refaz a coleção. */
-    const val VERSION = 1
+    /** Mude quando a regra das viagens ou os pacotes embutidos mudarem: refaz a coleção. */
+    const val VERSION = 2
     private const val ASSET = "bus/sao-paulo.json"
+    /** Linhas metropolitanas da Grande SP (ARTESP, antiga EMTU), gerado por tools/bus/build.py. */
+    private const val METRO_ASSET = "bus/artesp-rmsp.json"
     /** Pontos de outras cidades baixados do OSM: files/bus/<área>.json. */
     private const val DIR = "bus"
     private const val PREFS = "explore"
@@ -257,13 +259,23 @@ object BusRepository {
 
     /** Lê de novo o pacote embutido e os pontos baixados (depois de baixar uma cidade). */
     suspend fun reload(context: Context): BusNetwork? = withContext(Dispatchers.IO) {
-        val base = runCatching { context.assets.open(ASSET).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
+        fun asset(name: String) = runCatching { context.assets.open(name).use { BusCodec.decode(it.readBytes().toString(Charsets.UTF_8)) } }.getOrNull()
+        // SPTrans, depois ARTESP: a ARTESP entra na base para o OSM não repetir as linhas que ela já tem
+        val metro = asset(METRO_ASSET)
+        val base = BusNetwork.merge(asset(ASSET), listOfNotNull(metro?.let { metroCredit(it) to it }))
         val extras = downloaded(context).map { (_, n) -> credit(n) to n }
         BusNetwork.merge(base, extras).also { _net.value = it }
     }
 
+    private fun day(built: String) =
+        runCatching { java.time.LocalDate.parse(built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(built)
+
+    /** A licença (CC BY 4.0) pede o crédito à ARTESP. */
+    internal fun metroCredit(n: BusNetwork): String =
+        "Linhas metropolitanas: ${n.patterns.map { it.code }.distinct().size} linhas ${n.source} · pacote de ${day(n.built)}"
+
     private fun credit(n: BusNetwork): String {
-        val date = runCatching { java.time.LocalDate.parse(n.built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(n.built)
+        val date = day(n.built)
         val lines = n.patterns.map { it.code }.distinct().size
         val what = if (n.patterns.isNotEmpty() && n.stops.size <= n.patterns.sumOf { it.stops.size }) "$lines linhas" else if (lines > 0) "$lines linhas e pontos" else "pontos"
         return "${n.city}: $what © colaboradores do OpenStreetMap (baixados em $date)"
