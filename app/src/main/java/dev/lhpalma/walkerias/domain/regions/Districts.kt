@@ -213,3 +213,44 @@ object Geo {
 
     fun clampLat(v: Double) = max(-85.0, min(85.0, v))
 }
+
+/** Bairros que fazem divisa: sonda pontos logo fora da borda de cada bairro. */
+object Neighbors {
+    /** Distância da sonda para fora da borda. */
+    const val PROBE_M = 60.0
+    /** Espaço entre os pontos de borda testados (aumenta em bairro de borda muito comprida). */
+    const val STEP_M = 100.0
+    const val MAX_SAMPLES = 400
+
+    fun of(index: DistrictIndex): Map<Long, Set<Long>> {
+        val dLat = PROBE_M / Geo.M_PER_DEG_LAT
+        val dLon = PROBE_M / Geo.M_PER_DEG_LON
+        val probes = listOf(dLat to 0.0, -dLat to 0.0, 0.0 to dLon, 0.0 to -dLon)
+        return index.all.associate { d ->
+            val out = HashSet<Long>()
+            for (ring in d.rings) {
+                if (ring.hole || ring.size < 2) continue
+                val perimeter = (0 until ring.size - 1).sumOf { Geo.distM(ring.lat[it], ring.lon[it], ring.lat[it + 1], ring.lon[it + 1]) }
+                val step = maxOf(STEP_M, perimeter / MAX_SAMPLES)
+                // pontos no meio dos passos ao longo da borda (evita os cantos, onde a divisa é ambígua)
+                var carry = step / 2
+                for (k in 0 until ring.size - 1) {
+                    val la = ring.lat[k]; val lo = ring.lon[k]; val lb = ring.lat[k + 1]; val ob = ring.lon[k + 1]
+                    val len = Geo.distM(la, lo, lb, ob)
+                    var t = carry
+                    while (t <= len) {
+                        val f = t / len
+                        val lat = la + (lb - la) * f; val lon = lo + (ob - lo) * f
+                        for ((a, b) in probes) {
+                            val n = index.find(lat + a, lon + b) ?: continue
+                            if (n.id != d.id) out += n.id
+                        }
+                        t += step
+                    }
+                    carry = t - len
+                }
+            }
+            d.id to out
+        }
+    }
+}
