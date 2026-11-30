@@ -39,8 +39,18 @@ class BusPattern(
     }
 }
 
-/** Pontos e linhas de ônibus de uma cidade, com índice espacial dos pontos. */
-class BusNetwork(val city: String, val source: String, val built: String, val stops: List<BusStop>, val patterns: List<BusPattern>) {
+/**
+ * Pontos e linhas de ônibus, com índice espacial dos pontos. Pode juntar várias cidades: o
+ * pacote com linhas (GTFS) mais pontos soltos de outras cidades ([credits] diz de onde vieram).
+ */
+class BusNetwork(
+    val city: String,
+    val source: String,
+    val built: String,
+    val stops: List<BusStop>,
+    val patterns: List<BusPattern>,
+    val credits: List<String> = emptyList(),
+) {
     val stopIndex: Map<String, Int> = stops.withIndex().associate { it.value.id to it.index }
     val patternIndex: Map<String, Int> = patterns.withIndex().associate { it.value.id to it.index }
 
@@ -79,8 +89,44 @@ class BusNetwork(val city: String, val source: String, val built: String, val st
     /** Viagens-padrão agrupadas pelo código da linha (os dois sentidos juntos). */
     val lines: Map<String, List<Int>> by lazy { patterns.indices.groupBy { patterns[it].code } }
 
+    /** Ponto sem nenhuma linha conhecida (veio do OpenStreetMap, sem GTFS). */
+    fun bare(stop: Int) = byStop[stop].isEmpty()
+
     companion object {
         const val CELL_M = 150.0
+        /** Ponto de outra fonte a menos disso de um que já existe é o mesmo ponto. */
+        const val SAME_STOP_M = 15.0
+
+        /**
+         * Junta ao pacote [base] os pontos soltos de outras cidades ([extras]: crédito e pontos),
+         * sem repetir ponto que já existe. As linhas do pacote continuam com os mesmos índices.
+         */
+        fun merge(base: BusNetwork?, extras: List<Pair<String, List<BusStop>>>): BusNetwork? {
+            if (extras.isEmpty()) return base
+            val stops = ArrayList(base?.stops.orEmpty())
+            val cellLat = SAME_STOP_M / Geo.M_PER_DEG_LAT; val cellLon = SAME_STOP_M / Geo.M_PER_DEG_LON
+            fun cell(lat: Double, lon: Double) = floor(lat / cellLat).toLong() * 1_000_003L + floor(lon / cellLon).toLong()
+            val grid = HashMap<Long, MutableList<BusStop>>()
+            fun add(s: BusStop) { grid.getOrPut(cell(s.lat, s.lon)) { ArrayList(1) } += s }
+            stops.forEach(::add)
+            val ids = stops.mapTo(HashSet()) { it.id }
+            fun taken(s: BusStop): Boolean {
+                val r = floor(s.lat / cellLat).toLong(); val c = floor(s.lon / cellLon).toLong()
+                for (dr in -1L..1L) for (dc in -1L..1L) {
+                    val near = grid[(r + dr) * 1_000_003L + (c + dc)] ?: continue
+                    if (near.any { Geo.distM(it.lat, it.lon, s.lat, s.lon) <= SAME_STOP_M }) return true
+                }
+                return false
+            }
+            for ((_, list) in extras) for (s in list) {
+                if (s.id in ids || taken(s)) continue
+                stops += s; ids += s.id; add(s)
+            }
+            return BusNetwork(
+                base?.city ?: extras.first().first, base?.source.orEmpty(), base?.built.orEmpty(), stops, base?.patterns.orEmpty(),
+                base?.credits.orEmpty() + extras.map { it.first },
+            )
+        }
     }
 }
 
@@ -97,7 +143,7 @@ data class BusTrip(
     /** Pontos mais perto do começo e do fim (para "outro ônibus" e check-in). */
     val board: Int,
     val alight: Int,
-    /** Melhores linhas, da que mais bate para a que menos bate (uma por código de linha). */
+    /** Melhores linhas, da que mais bate para a que menos bate (uma por código de linha); vazia em cidade sem dados de linha. */
     val candidates: List<BusCandidate>,
     /** Andou a pé logo antes e logo depois (o normal de quem pega ônibus). */
     val walkAround: Boolean,
@@ -138,6 +184,8 @@ object Bus {
     const val CLEAR_WIN = 0.05
     /** Trechos entre pontos, no mínimo (um ponto só é passar ao lado). */
     const val MIN_HOPS = 2
+    /** Sem dados de linha, só pergunta de trechos de veículo a partir disso. */
+    const val BARE_MIN_M = 500.0
     /** Caminhada até [WALK_GAP_MS] antes/depois conta como "andou até o ponto". */
     const val WALK_GAP_MS = 5 * 60_000L
     const val MAX_CANDIDATES = 3
@@ -185,9 +233,21 @@ object Bus {
                 .sortedWith(compareByDescending<Pair<BusCandidate, Double>> { it.first.match }.thenBy { it.second })
                 .distinctBy { net.patterns[it.first.pattern].code }
                 .take(MAX_CANDIDATES)
-            if (ranked.isEmpty()) continue
             val walkBefore = segs.any { it.mode in WALK_MODES && it.endMillis <= seg.startMillis && seg.startMillis - it.endMillis <= WALK_GAP_MS }
             val walkAfter = segs.any { it.mode in WALK_MODES && it.startMillis >= seg.endMillis && it.startMillis - seg.endMillis <= WALK_GAP_MS }
+            if (ranked.isEmpty()) {
+                // cidade sem dados de linha: só pergunta se começou ou terminou num ponto solto
+                val b = boardNear.minBy { it.value }; val a = alightNear.minBy { it.value }
+                val bareNear = boardNear.any { it.value <= AUTO_STOP_M && net.bare(it.key) } || alightNear.any { it.value <= AUTO_STOP_M && net.bare(it.key) }
+                if (bareNear && b.value <= AUTO_STOP_M && a.value <= AUTO_STOP_M && b.key != a.key && seg.distanceMeters >= BARE_MIN_M) {
+                    out += BusTrip(
+                        day = day, startMillis = seg.startMillis, endMillis = seg.endMillis, distanceM = seg.distanceMeters, mode = seg.mode,
+                        board = b.key, alight = a.key, candidates = emptyList(), walkAround = walkBefore && walkAfter,
+                        endpointsM = (b.value + a.value) / 2,
+                    )
+                }
+                continue
+            }
             out += BusTrip(
                 day = day, startMillis = seg.startMillis, endMillis = seg.endMillis, distanceM = seg.distanceMeters, mode = seg.mode,
                 board = boardNear.minBy { it.value }.key, alight = alightNear.minBy { it.value }.key,
@@ -231,6 +291,8 @@ object Bus {
                 }
             }
         }
+        // sem dados de linha: ônibus corrigido à mão conta embarque e desembarque; o resto pergunta
+        if (trip.candidates.isEmpty()) return if (trip.mode in SURE_MODES) BusResolution.Other(trip.board, trip.alight) else BusResolution.Pending
         for (c in trip.candidates) {
             val pat = net.patterns[c.pattern]
             if (Triple(pat.id, net.stops[pat.stops[c.from]].id, net.stops[pat.stops[c.to]].id) in habits) return BusResolution.Ride(c, auto = true)

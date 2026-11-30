@@ -141,4 +141,61 @@ class BusTest {
         assertEquals(1, line.hopsDone); assertEquals(6, line.hopsTotal)
         assertEquals(3, line.stopsDone); assertEquals(7, line.stopsTotal)
     }
+
+    // ---- cidade sem dados de linha (pontos soltos do OpenStreetMap)
+
+    /** Pontos soltos ao norte de s6 (2400 m e 3600 m) e uma viagem de veículo entre eles. */
+    private fun bareRide(mode: String, net: BusNetwork): Pair<BusNetwork, BusTrip?> {
+        val t = Track()
+        t.at(); t.north(2400.0, steps = 40, stepSeconds = 10)
+        val w = t.now
+        t.north(1200.0, steps = 20, stepSeconds = 15)
+        val segs = listOf(
+            seg(t, t.points.first().timestamp, w, 2400.0, Modes.WALKING),
+            seg(t, w + 1, t.now, 1200.0, mode),
+        )
+        return net to Bus.trips(net, t.day, t.points, segs).singleOrNull { it.distanceM == 1200.0 }
+    }
+
+    private val loose = listOf(BusStop("osm:1", "Rua Norte, 2400", lat(2400.0), lon0), BusStop("osm:2", "Rua Norte, 3600", lat(3600.0), lon0))
+
+    @Test fun pontoSoltoViraAConfirmarSemLinha() {
+        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to loose))!!
+        val (n, trip) = bareRide(Modes.VEHICLE, withLoose)
+        trip!!
+        assertTrue(trip.candidates.isEmpty())
+        assertEquals("osm:1", n.stops[trip.board].id); assertEquals("osm:2", n.stops[trip.alight].id)
+        assertEquals(BusResolution.Pending, Bus.resolve(n, trip, null, emptySet()))
+        assertEquals(setOf(trip.board, trip.alight), Bus.credit(n, Bus.resolve(n, trip, BusChoice(BusChoice.OTHER), emptySet())).first)
+    }
+
+    @Test fun onibusCorrigidoAMaoContaSemLinha() {
+        val withLoose = BusNetwork.merge(net, listOf("Teste: OSM" to loose))!!
+        val (n, trip) = bareRide(Modes.BUS, withLoose)
+        assertTrue(Bus.resolve(n, trip!!, null, emptySet()) is BusResolution.Other)
+    }
+
+    @Test fun pontoComLinhaQueNaoBateNaoPerguntaSemLinha() {
+        // os mesmos dois pontos, mas de uma linha que vai para o leste entre eles: carro em
+        // cidade com GTFS não vira "a confirmar" só por passar perto de pontos
+        val east = BusStop("e9", "Rua Leste, 9000", lat(3000.0), lon(3000.0))
+        val st = stops + loose + east
+        val n = BusNetwork("Teste", "teste", "2026-11-29", st, listOf(
+            BusPattern("900-10-0", "900-10", "Linha 900", "Fim", "", intArrayOf(9, 11, 10), intArrayOf(0, 1, 1),
+                doubleArrayOf(st[9].lat, east.lat, st[10].lat), doubleArrayOf(st[9].lon, east.lon, st[10].lon)),
+        ))
+        assertEquals(null, bareRide(Modes.VEHICLE, n).second)
+    }
+
+    @Test fun juntarNaoRepetePontoQueJaExiste() {
+        val dup = BusStop("osm:9", "Rua Norte, 300 (OSM)", lat(305.0), lon0) // 5 m do s1
+        val merged = BusNetwork.merge(net, listOf("Teste: OSM" to loose + dup))!!
+        assertEquals(net.stops.size + 2, merged.stops.size)
+        assertEquals(net.patterns.size, merged.patterns.size)
+        assertEquals(listOf("Teste: OSM"), merged.credits)
+        assertTrue(merged.bare(merged.stopIndex.getValue("osm:1")))
+        assertTrue(!merged.bare(1))
+        // sem pacote de linhas, só pontos soltos
+        assertEquals(2, BusNetwork.merge(null, listOf("X" to loose))!!.stops.size)
+    }
 }
