@@ -14,8 +14,8 @@ android {
         applicationId = "dev.lhpalma.walkerias"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.10.0"
+        versionCode = 28
+        versionName = "0.11.0"
 
         // Celulares atuais (arm64) e emulador (x86_64): o APK fica bem menor.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
