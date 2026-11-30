@@ -83,7 +83,7 @@ object Streaks {
 
 enum class AchievementCategory(val label: String) {
     WALK("CAMINHADA"), STREAK("SEQUENCIA"), DISTRICT("BAIRROS"), STREET("RUAS"),
-    RAIL("LINHAS"), SPOT("ACHADOS"), FOG("NEVOA"), SECRET("SEGREDOS"),
+    RAIL("LINHAS"), BUS("ONIBUS"), SPOT("ACHADOS"), FOG("NEVOA"), SECRET("SEGREDOS"),
 }
 
 /** Placar de progresso: quanto tem e quanto precisa. */
@@ -113,6 +113,12 @@ data class ProfileInput(
     val bestLine: Count = Count.NONE,
     /** Linhas de metrô com algum trecho andado. */
     val subwayLines: Count = Count.NONE,
+    /** Pontos de ônibus coletados andando de ônibus (sem contar check-in). */
+    val busRideStops: Int = 0,
+    /** Pontos de ônibus coletados, check-in incluído. */
+    val busStops: Int = 0,
+    /** Linhas de ônibus com algum trecho andado. */
+    val busLines: Int = 0,
     val spots: Int = 0,
     val viewpoints: Int = 0,
     val museums: Int = 0,
@@ -154,6 +160,7 @@ object Achievements {
     private val D = AchievementCategory.DISTRICT
     private val R = AchievementCategory.STREET
     private val L = AchievementCategory.RAIL
+    private val B = AchievementCategory.BUS
     private val H = AchievementCategory.SPOT
     private val F = AchievementCategory.FOG
     private val X = AchievementCategory.SECRET
@@ -197,6 +204,10 @@ object Achievements {
         a("rail_subway_all", L, "Todas as cores", "Ande em todas as linhas do metrô.") {
             if (it.subwayLines.of == 0) Triple(0.0, 1.0, "—") else count(it.subwayLines.have.toDouble(), it.subwayLines.of.toDouble())
         },
+
+        a("bus_1", B, "Próxima parada", "Colete um ponto andando de ônibus.") { flag(it.busRideStops > 0) },
+        a("bus_stops_100", B, "Cem pontos", "Colete 100 pontos de ônibus.") { count(it.busStops.toDouble(), 100.0) },
+        a("bus_lines_10", B, "Dez linhas", "Ande em 10 linhas de ônibus diferentes.") { count(it.busLines.toDouble(), 10.0) },
 
         a("spot_1", H, "Primeiro achado", "Faça check-in num hotspot.") { count(it.spots.toDouble(), 1.0) },
         a("spot_25", H, "Colecionador", "Faça check-in em 25 lugares diferentes.") { count(it.spots.toDouble(), 25.0) },

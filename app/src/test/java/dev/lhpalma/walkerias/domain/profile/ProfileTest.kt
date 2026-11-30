@@ -31,7 +31,7 @@ class AchievementsTest {
     @Test fun idsSaoUnicos() {
         val ids = Achievements.ALL.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        assertEquals(31, ids.size)
+        assertEquals(34, ids.size)
     }
 
     @Test fun perfilVazioNaoDesbloqueiaNada() {
@@ -57,6 +57,13 @@ class AchievementsTest {
         // bairro com um vizinho só não vale (seria fácil demais)
         assertFalse(state(ProfileInput(neighbors = Count(1, 1)), "district_neighbors").done)
         assertEquals("—", state(ProfileInput(), "city_all").progress)
+    }
+
+    @Test fun onibus() {
+        val i = ProfileInput(busRideStops = 0, busStops = 3, busLines = 0)
+        assertFalse(state(i, "bus_1").done) // só check-in não é andar de ônibus
+        assertEquals("3 / 100", state(i, "bus_stops_100").progress)
+        assertTrue(state(ProfileInput(busRideStops = 12, busStops = 12, busLines = 10), "bus_lines_10").done)
     }
 
     @Test fun segredoSoMostraADicaAteDesbloquear() {

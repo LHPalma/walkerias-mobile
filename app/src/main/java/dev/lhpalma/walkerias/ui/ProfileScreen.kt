@@ -268,22 +268,6 @@ private fun Conquistas(s: ProfileSummary) {
             }
             items(list, key = { it.achievement.id }) { a -> AchievementRow(a, s.unlocked[a.achievement.id]) }
         }
-        if (filter == null) {
-            item(key = "bus") {
-                Column(Modifier.padding(top = 16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("ONIBUS", style = Walkerias.pixel.copy(fontSize = 10.sp, color = Walkerias.TextSoft), modifier = Modifier.weight(1f))
-                        Text("EM BREVE", style = Walkerias.pixel.copy(fontSize = 9.sp, color = Walkerias.Bg), modifier = Modifier.background(Walkerias.Muted).padding(horizontal = 6.dp, vertical = 2.dp))
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Walkerias.Line))
-                    Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PixelIcon(BUS_ICON, Walkerias.LineStrong, Modifier.size(40.dp).border(1.dp, Walkerias.Line).padding(6.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Coleção de pontos de ônibus: conquistas de pontos, linhas e terminais entram quando a coleção existir.", style = Walkerias.small)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -366,12 +350,12 @@ private val ICONS = mapOf(
     AchievementCategory.DISTRICT to "M2 2h8l4 4v8H2z M4 4h5l3 3v5H4z M7 7h2v2H7z",
     AchievementCategory.STREET to "M2 1h2v14H2z M12 1h2v14h-2z M7 2h2v3H7z M7 7h2v3H7z M7 12h2v3H7z",
     AchievementCategory.RAIL to "M4 1h8v10H4z M6 3h4v3H6z M5 12h2v2H5z M9 12h2v2H9z M3 14h10v1H3z",
+    AchievementCategory.BUS to "M3 2h10v10H3z M5 4h6v3H5z M4 12h2v2H4z M10 12h2v2h-2z",
     AchievementCategory.SPOT to "M3 2h10v9H3z M5 4h6v5H5z M7 11h2v4H7z",
     AchievementCategory.FOG to "M5 4h5v2h2v2h2v4H2V8h3z",
     AchievementCategory.SECRET to "M6 2h5v2H8v8h3v2H6v-2H4V4h2z",
 )
 private const val SECRET_ICON = "M5 2h6v2h1v4h-2v1H9v2H7V8h1V7h2V4H6v2H4V4h1z M7 12h2v2H7z"
-private const val BUS_ICON = "M3 2h10v10H3z M5 4h6v3H5z M4 12h2v2H4z M10 12h2v2h-2z"
 
 /** Desenha um ícone 16x16 descrito com M/h/v/H/V/l/z (o mesmo formato do design). */
 @Composable

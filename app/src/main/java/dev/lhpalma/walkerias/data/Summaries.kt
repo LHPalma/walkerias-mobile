@@ -86,6 +86,7 @@ object Summaries {
         rail: RailSummary,
         hotspots: HotspotsSummary,
         unlocks: List<AchievementUnlock>,
+        bus: BusSummary = BusSummary.EMPTY,
     ): ProfileSummary {
         val visited = visits.filter { it.visitedMillis != null }.map { it.district }.toHashSet()
         val city = index.sets.map { s -> Count(s.districts.count { it.id in visited }, s.districts.size) }
@@ -119,6 +120,9 @@ object Summaries {
             railEndToEnd = facts.any { it.railEndToEnd },
             bestLine = bestLine,
             subwayLines = subwayLines,
+            busRideStops = bus.boarded + bus.passed,
+            busStops = bus.collected,
+            busLines = bus.lines.size,
             spots = checked.size,
             viewpoints = checked.count { it.hotspot.kind == HotspotKind.MIRANTE },
             museums = checked.count { it.hotspot.kind == HotspotKind.MUSEU },
