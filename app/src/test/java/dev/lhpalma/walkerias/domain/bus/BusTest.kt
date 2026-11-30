@@ -243,6 +243,23 @@ class BusTest {
         assertEquals(listOf("100-10-0", "200-10-0", "osm:r6"), merged.patterns.map { it.id })
     }
 
+    @Test fun linhaMetropolitanaFicaNaBaseEOOsmNaoRepete() {
+        // SPTrans + ARTESP viram a base; depois o OSM traz a mesma 494 e uma municipal (06)
+        val la = loose.map { it.lat }.toDoubleArray(); val lo = loose.map { it.lon }.toDoubleArray()
+        val metroStops = loose.map { BusStop("artesp:" + it.id, it.name, it.lat, it.lon) }
+        val metro = BusNetwork("SP", "ARTESP", "", metroStops, listOf(BusPattern("artesp:494-0", "494", "São Caetano - Sacomã", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo)))
+        val base = BusNetwork.merge(net, listOf("Linhas metropolitanas" to metro))!!
+        val osm = BusNetwork("São Caetano", "", "", loose, listOf(
+            BusPattern("osm:r7", "494", "EMTU 494 (OSM)", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+            BusPattern("osm:r8", "06", "Nova Gerty", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+        ))
+        val merged = BusNetwork.merge(base, listOf("São Caetano: OSM" to osm))!!
+        assertEquals(listOf("100-10-0", "200-10-0", "artesp:494-0", "osm:r8"), merged.patterns.map { it.id })
+        assertEquals(listOf("Linhas metropolitanas", "São Caetano: OSM"), merged.credits)
+        // os pontos do OSM caem em cima dos da ARTESP
+        assertEquals(net.stops.size + loose.size, merged.stops.size)
+    }
+
     // ---- busca de linhas
 
     private val twoWay = BusNetwork("Teste", "teste", "2026-11-29", stops, listOf(
