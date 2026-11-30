@@ -3,7 +3,6 @@ package dev.lhpalma.walkerias.domain.hotspots
 import dev.lhpalma.walkerias.domain.regions.Geo
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.math.hypot
 
 /** Tipo do lugar, como aparece no cartão. */
 enum class HotspotKind(val label: String) {
@@ -42,8 +41,7 @@ object HotspotRules {
     /** GPS pior que isso não serve para check-in. */
     const val MAX_ACCURACY_M = 60f
 
-    fun distM(h: Hotspot, lat: Double, lon: Double) =
-        hypot((lat - h.lat) * Geo.M_PER_DEG_LAT, (lon - h.lon) * Geo.M_PER_DEG_LON)
+    fun distM(h: Hotspot, lat: Double, lon: Double) = Geo.distM(h.lat, h.lon, lat, lon)
 
     /** Até onde vale: o raio padrão, ou a área do lugar com folga. */
     fun reachM(h: Hotspot) = maxOf(CHECKIN_RADIUS_M, (h.radiusM ?: 0) + 40.0)

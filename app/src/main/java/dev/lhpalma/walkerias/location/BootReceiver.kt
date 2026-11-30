@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dev.lhpalma.walkerias.app
+import dev.lhpalma.walkerias.diag.Diagnostics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,7 +21,7 @@ class BootReceiver : BroadcastReceiver() {
                 if (context.app.settings.current().trackingEnabled &&
                     Permissions.hasBackground(context)
                 ) {
-                    dev.lhpalma.walkerias.diag.Diagnostics.log(context, "SERVICO", "religando depois de ${if (intent.action == Intent.ACTION_BOOT_COMPLETED) "reiniciar o celular" else "atualizar o app"}")
+                    Diagnostics.log(context, "SERVICO", "religando depois de ${if (intent.action == Intent.ACTION_BOOT_COMPLETED) "reiniciar o celular" else "atualizar o app"}")
                     runCatching { TrackingService.start(context) }
                 }
             } finally {

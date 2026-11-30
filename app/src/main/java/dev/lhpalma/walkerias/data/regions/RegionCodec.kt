@@ -5,9 +5,10 @@ import dev.lhpalma.walkerias.domain.regions.DistrictSet
 import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.domain.regions.GeoPoint
 import dev.lhpalma.walkerias.domain.regions.Ring
+import java.util.Locale
+import kotlin.math.roundToLong
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToLong
 
 /**
  * Formato dos arquivos de bairros (o embutido de SP e os baixados):
@@ -59,7 +60,7 @@ object OverpassDistricts {
     private const val SIMPLIFY_M = 5.0
 
     fun query(lat: Double, lon: Double) =
-        "[out:json][timeout:120];is_in(%.6f,%.6f)->.a;area.a[\"admin_level\"=\"8\"]->.m;.m out tags;".format(java.util.Locale.ROOT, lat, lon) +
+        "[out:json][timeout:120];is_in(%.6f,%.6f)->.a;area.a[\"admin_level\"=\"8\"]->.m;.m out tags;".format(Locale.ROOT, lat, lon) +
             "(relation(area.m)[\"boundary\"=\"administrative\"][\"admin_level\"=\"9\"];" +
             "relation(area.m)[\"boundary\"=\"administrative\"][\"admin_level\"=\"10\"];);out geom;"
 

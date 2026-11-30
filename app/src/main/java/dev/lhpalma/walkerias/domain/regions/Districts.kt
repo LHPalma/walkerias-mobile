@@ -78,6 +78,20 @@ object Geo {
     const val M_PER_DEG_LAT = 110_574.0
     val M_PER_DEG_LON = 111_320.0 * cos(Math.toRadians(LAT0))
 
+    /** Distância em metros, na projeção local (boa para distâncias de cidade). */
+    fun distM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
+        kotlin.math.hypot((lat2 - lat1) * M_PER_DEG_LAT, (lon2 - lon1) * M_PER_DEG_LON)
+
+    /** Distância em metros do ponto (lat, lon) ao segmento a–b. */
+    fun segDistM(lat: Double, lon: Double, la: Double, lo: Double, lb: Double, ob: Double): Double {
+        val px = lon * M_PER_DEG_LON; val py = lat * M_PER_DEG_LAT
+        val ax = lo * M_PER_DEG_LON; val ay = la * M_PER_DEG_LAT
+        val bx = ob * M_PER_DEG_LON; val by = lb * M_PER_DEG_LAT
+        val dx = bx - ax; val dy = by - ay; val l2 = dx * dx + dy * dy
+        val t = if (l2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / l2).coerceIn(0.0, 1.0)
+        return kotlin.math.hypot(px - ax - t * dx, py - ay - t * dy)
+    }
+
     fun inRing(rl: DoubleArray, ro: DoubleArray, lat: Double, lon: Double): Boolean {
         var inside = false
         var j = rl.size - 1
@@ -198,4 +212,45 @@ object Geo {
     }
 
     fun clampLat(v: Double) = max(-85.0, min(85.0, v))
+}
+
+/** Bairros que fazem divisa: sonda pontos logo fora da borda de cada bairro. */
+object Neighbors {
+    /** Distância da sonda para fora da borda. */
+    const val PROBE_M = 60.0
+    /** Espaço entre os pontos de borda testados (aumenta em bairro de borda muito comprida). */
+    const val STEP_M = 100.0
+    const val MAX_SAMPLES = 400
+
+    fun of(index: DistrictIndex): Map<Long, Set<Long>> {
+        val dLat = PROBE_M / Geo.M_PER_DEG_LAT
+        val dLon = PROBE_M / Geo.M_PER_DEG_LON
+        val probes = listOf(dLat to 0.0, -dLat to 0.0, 0.0 to dLon, 0.0 to -dLon)
+        return index.all.associate { d ->
+            val out = HashSet<Long>()
+            for (ring in d.rings) {
+                if (ring.hole || ring.size < 2) continue
+                val perimeter = (0 until ring.size - 1).sumOf { Geo.distM(ring.lat[it], ring.lon[it], ring.lat[it + 1], ring.lon[it + 1]) }
+                val step = maxOf(STEP_M, perimeter / MAX_SAMPLES)
+                // pontos no meio dos passos ao longo da borda (evita os cantos, onde a divisa é ambígua)
+                var carry = step / 2
+                for (k in 0 until ring.size - 1) {
+                    val la = ring.lat[k]; val lo = ring.lon[k]; val lb = ring.lat[k + 1]; val ob = ring.lon[k + 1]
+                    val len = Geo.distM(la, lo, lb, ob)
+                    var t = carry
+                    while (t <= len) {
+                        val f = t / len
+                        val lat = la + (lb - la) * f; val lon = lo + (ob - lo) * f
+                        for ((a, b) in probes) {
+                            val n = index.find(lat + a, lon + b) ?: continue
+                            if (n.id != d.id) out += n.id
+                        }
+                        t += step
+                    }
+                    carry = t - len
+                }
+            }
+            d.id to out
+        }
+    }
 }

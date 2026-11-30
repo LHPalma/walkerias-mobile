@@ -5,14 +5,13 @@ import dev.lhpalma.walkerias.data.TrackPoint
 import dev.lhpalma.walkerias.domain.Modes
 import dev.lhpalma.walkerias.domain.regions.Geo
 import java.util.PriorityQueue
-import kotlin.math.hypot
 
 /** Estação (ou complexo de baldeação: o mesmo nome em várias linhas é uma estação só). */
 data class RailStation(val id: String, val name: String, val lat: Double, val lon: Double)
 
 /** Pedaço do trilho entre duas estações seguidas de uma linha. */
 class RailHop(val lat: DoubleArray, val lon: DoubleArray) {
-    val lengthM: Double by lazy { (0 until lat.size - 1).sumOf { Rail.distM(lat[it], lon[it], lat[it + 1], lon[it + 1]) } }
+    val lengthM: Double by lazy { (0 until lat.size - 1).sumOf { Geo.distM(lat[it], lon[it], lat[it + 1], lon[it + 1]) } }
 }
 
 /**
@@ -42,7 +41,7 @@ class RailNetwork(val stations: Map<String, RailStation>, val lines: List<RailLi
         val out = HashMap<String, MutableList<String>>()
         for (i in list.indices) for (j in i + 1 until list.size) {
             val a = list[i]; val b = list[j]
-            if (Rail.distM(a.lat, a.lon, b.lat, b.lon) <= Rail.WALK_TRANSFER_M) {
+            if (Geo.distM(a.lat, a.lon, b.lat, b.lon) <= Rail.WALK_TRANSFER_M) {
                 out.getOrPut(a.id) { ArrayList() } += b.id
                 out.getOrPut(b.id) { ArrayList() } += a.id
             }
@@ -51,7 +50,7 @@ class RailNetwork(val stations: Map<String, RailStation>, val lines: List<RailLi
     }
 
     fun nearest(lat: Double, lon: Double, maxM: Double): Pair<RailStation, Double>? =
-        stations.values.map { it to Rail.distM(lat, lon, it.lat, it.lon) }.filter { it.second <= maxM }.minByOrNull { it.second }
+        stations.values.map { it to Geo.distM(lat, lon, it.lat, it.lon) }.filter { it.second <= maxM }.minByOrNull { it.second }
 
     /** Um passo do caminho: trecho [hop] da linha [line], ou baldeação (hop = -1). */
     data class Step(val line: String, val hop: Int, val from: String, val to: String)
@@ -115,8 +114,6 @@ object Rail {
     private val RAIL_MODES = setOf(Modes.SUBWAY, Modes.TRAIN, "IN_TRAM", "IN_RAIL_VEHICLE")
     private val MAYBE_RAIL = setOf(Modes.VEHICLE)
 
-    fun distM(lat1: Double, lon1: Double, lat2: Double, lon2: Double) =
-        hypot((lat2 - lat1) * Geo.M_PER_DEG_LAT, (lon2 - lon1) * Geo.M_PER_DEG_LON)
 
     /**
      * Viagens de trem/metrô do dia. Um trecho conta se o modo é metrô/trem (ou veículo genérico
@@ -158,18 +155,10 @@ object Rail {
     }
 
     private fun nearHop(h: RailHop, lat: Double, lon: Double): Boolean {
-        for (i in 0 until h.lat.size - 1) if (segDistM(lat, lon, h.lat[i], h.lon[i], h.lat[i + 1], h.lon[i + 1]) <= ON_TRACK_M) return true
+        for (i in 0 until h.lat.size - 1) if (Geo.segDistM(lat, lon, h.lat[i], h.lon[i], h.lat[i + 1], h.lon[i + 1]) <= ON_TRACK_M) return true
         return false
     }
 
-    fun segDistM(lat: Double, lon: Double, la: Double, lo: Double, lb: Double, ob: Double): Double {
-        val px = lon * Geo.M_PER_DEG_LON; val py = lat * Geo.M_PER_DEG_LAT
-        val ax = lo * Geo.M_PER_DEG_LON; val ay = la * Geo.M_PER_DEG_LAT
-        val bx = ob * Geo.M_PER_DEG_LON; val by = lb * Geo.M_PER_DEG_LAT
-        val dx = bx - ax; val dy = by - ay; val l2 = dx * dx + dy * dy
-        val t = if (l2 == 0.0) 0.0 else (((px - ax) * dx + (py - ay) * dy) / l2).coerceIn(0.0, 1.0)
-        return hypot(px - ax - t * dx, py - ay - t * dy)
-    }
 }
 
 enum class StationState { UNKNOWN, PASSED, VISITED }

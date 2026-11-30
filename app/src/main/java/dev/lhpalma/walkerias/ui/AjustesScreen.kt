@@ -1,5 +1,8 @@
 package dev.lhpalma.walkerias.ui
 
+import android.Manifest
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,6 +31,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lhpalma.walkerias.data.Effect
+import dev.lhpalma.walkerias.data.EffectsMode
 import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.diag.TrackingHealth
 import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.ui.components.BlockButton
 import dev.lhpalma.walkerias.ui.components.SectionLabel
@@ -64,7 +72,7 @@ fun AjustesScreen(
     onGenerateYesterday: () -> Unit = {},
     onLiveDemo: () -> Unit = {},
     demoRunning: Boolean = false,
-    onImportGoogle: (android.net.Uri) -> Unit = {},
+    onImportGoogle: (Uri) -> Unit = {},
     onClearImported: () -> Unit = {},
     importing: Boolean = false,
     importStatus: String? = null,
@@ -78,14 +86,14 @@ fun AjustesScreen(
     regionStatus: String? = null,
     regionSummary: String = "",
     onDownloadStreets: () -> Unit = {},
-    health: dev.lhpalma.walkerias.diag.TrackingHealth = dev.lhpalma.walkerias.diag.TrackingHealth(),
+    health: TrackingHealth = TrackingHealth(),
     onExportDiagnostics: () -> Unit = {},
     diagnosticsStatus: suspend () -> String = { "" },
     streetStatus: String? = null,
-    onEffectsMode: (dev.lhpalma.walkerias.data.EffectsMode) -> Unit = {},
-    onEffect: (dev.lhpalma.walkerias.data.Effect, Boolean) -> Unit = { _, _ -> },
+    onEffectsMode: (EffectsMode) -> Unit = {},
+    onEffect: (Effect, Boolean) -> Unit = { _, _ -> },
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var motionGranted by remember { mutableStateOf(Permissions.hasActivity(context)) }
     val askMotion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         motionGranted = ok
@@ -142,8 +150,8 @@ fun AjustesScreen(
                 (health.crashAt?.let { "\nÚltimo fechamento inesperado: $it" } ?: ""),
             style = Walkerias.small, modifier = Modifier.padding(bottom = 8.dp),
         )
-        var statusText by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { statusText = diagnosticsStatus() }
+        var statusText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) { statusText = diagnosticsStatus() }
         BlockButton("EXPORTAR DIAGNÓSTICO", onClick = onExportDiagnostics, primary = false, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         BlockButton("AJUSTES DE BATERIA DO APP", onClick = { openAppSettings(context) }, primary = false, modifier = Modifier.fillMaxWidth())
@@ -152,25 +160,25 @@ fun AjustesScreen(
             style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 6.dp),
         )
         statusText?.let { st ->
-            var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            var open by remember { mutableStateOf(false) }
             Text(if (open) "▾ DETALHES" else "▸ DETALHES", style = Walkerias.label, modifier = Modifier.padding(top = 8.dp).clickable { open = !open })
             if (open) Text(st, style = Walkerias.small.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 4.dp))
         }
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("EFEITOS", Modifier.padding(bottom = 8.dp))
-        val modes = dev.lhpalma.walkerias.data.EffectsMode.entries
+        val modes = EffectsMode.entries
         SegmentedRow(listOf("PERFORMANCE", "BELEZA", "AVANÇADO"), modes.indexOf(settings.effectsMode)) { onEffectsMode(modes[it]) }
         Text(
             when (settings.effectsMode) {
-                dev.lhpalma.walkerias.data.EffectsMode.PERFORMANCE -> "Sem animações. Mais leve e gasta menos bateria."
-                dev.lhpalma.walkerias.data.EffectsMode.BEAUTY -> "Todos os efeitos ligados."
-                dev.lhpalma.walkerias.data.EffectsMode.ADVANCED -> "Escolha efeito por efeito."
+                EffectsMode.PERFORMANCE -> "Sem animações. Mais leve e gasta menos bateria."
+                EffectsMode.BEAUTY -> "Todos os efeitos ligados."
+                EffectsMode.ADVANCED -> "Escolha efeito por efeito."
             },
             style = Walkerias.small, modifier = Modifier.padding(top = 6.dp),
         )
-        if (settings.effectsMode == dev.lhpalma.walkerias.data.EffectsMode.ADVANCED) {
-            dev.lhpalma.walkerias.data.Effect.entries.forEach { e ->
+        if (settings.effectsMode == EffectsMode.ADVANCED) {
+            Effect.entries.forEach { e ->
                 SwitchRow(e.title, e.subtitle, e in settings.customEffects) { onEffect(e, it) }
             }
         }
@@ -213,8 +221,8 @@ fun AjustesScreen(
             BlockButton(
                 "PERMITIR SENSORES DE MOVIMENTO",
                 onClick = {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        askMotion.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        askMotion.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                     }
                 },
                 primary = false, modifier = Modifier.fillMaxWidth()

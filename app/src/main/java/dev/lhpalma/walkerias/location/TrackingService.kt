@@ -2,12 +2,15 @@ package dev.lhpalma.walkerias.location
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -15,7 +18,6 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
-import dev.lhpalma.walkerias.diag.Diagnostics
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
@@ -25,13 +27,16 @@ import dev.lhpalma.walkerias.WalkeriasApp
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.ModeRepository
 import dev.lhpalma.walkerias.data.TrackPoint
+import dev.lhpalma.walkerias.diag.Diagnostics
 import dev.lhpalma.walkerias.domain.Format
 import dev.lhpalma.walkerias.domain.StatsCalculator
 import dev.lhpalma.walkerias.ui.MainActivity
 import dev.lhpalma.walkerias.widget.WidgetUpdater
-import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Serviço em primeiro plano que grava a posição. O Android exige a notificação fixa
@@ -59,12 +64,12 @@ class TrackingService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         running = true
-        Diagnostics.log(this, "SERVICO", "criado (pid ${android.os.Process.myPid()})")
+        Diagnostics.log(this, "SERVICO", "criado (pid ${Process.myPid()})")
         // "estou vivo" a cada 10 min: um buraco aqui no registro = o sistema congelou ou matou o app
         lifecycleScope.launch {
             while (true) {
-                kotlinx.coroutines.delay(10 * 60_000L)
-                val pm = getSystemService(android.os.PowerManager::class.java)
+                delay(10 * 60_000L)
+                val pm = getSystemService(PowerManager::class.java)
                 val ago = if (lastFixMillis == 0L) "nenhum ponto ainda" else "último ponto há ${(System.currentTimeMillis() - lastFixMillis) / 60_000} min"
                 Diagnostics.log(this@TrackingService, "VIVO", "$ago · tela ${if (pm.isInteractive) "ligada" else "desligada"} · soneca ${pm.isDeviceIdleMode} · economia ${pm.isPowerSaveMode}")
             }
@@ -153,10 +158,10 @@ class TrackingService : LifecycleService() {
     }
 
     private suspend fun refreshTodayDistance() {
-        val today = java.time.LocalDate.now().toEpochDay()
+        val today = LocalDate.now().toEpochDay()
         val points = app.database.trackDao().pointsOfDay(today)
         todayDistance = StatsCalculator.compute(points).distanceMeters
-        ContextCompat.getSystemService(this, android.app.NotificationManager::class.java)
+        ContextCompat.getSystemService(this, NotificationManager::class.java)
             ?.notify(NOTIFICATION_ID, buildNotification())
     }
 
@@ -186,7 +191,7 @@ class TrackingService : LifecycleService() {
         fused.removeLocationUpdates(callback)
         MotionHints.unregister(this)
         lifecycleScope.launch {
-            ModeRepository.detectDay(this@TrackingService, java.time.LocalDate.now().toEpochDay())
+            ModeRepository.detectDay(this@TrackingService, LocalDate.now().toEpochDay())
             app.settings.setTrackingEnabled(false)
             WidgetUpdater.refreshNow(this@TrackingService)
             ServiceCompat.stopForeground(this@TrackingService, ServiceCompat.STOP_FOREGROUND_REMOVE)

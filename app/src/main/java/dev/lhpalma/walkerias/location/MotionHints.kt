@@ -14,13 +14,14 @@ import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.MotionHintEntity
+import dev.lhpalma.walkerias.domain.ModeDetector
 import dev.lhpalma.walkerias.domain.Motion
 import kotlinx.coroutines.launch
 
 /**
  * Liga a Activity Transition API do Android: o sistema usa o acelerômetro (barato em bateria)
  * para dizer quando você começou a andar, pedalar, estar num veículo etc. Os eventos viram
- * dicas para o [dev.lhpalma.walkerias.domain.ModeDetector], que decide junto com a velocidade.
+ * dicas para o [ModeDetector], que decide junto com a velocidade.
  */
 object MotionHints {
     private val TYPES = mapOf(

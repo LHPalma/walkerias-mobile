@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.domain
 
 import dev.lhpalma.walkerias.testutil.Track
+import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,7 +73,7 @@ class StatsCalculatorTest {
     @Test
     fun ordemDosPontosNaoImporta() {
         val pts = Track().at().north(600.0, 6).stay(12).north(300.0, 3).points
-        assertEquals(StatsCalculator.compute(pts), StatsCalculator.compute(pts.shuffled(java.util.Random(1))))
+        assertEquals(StatsCalculator.compute(pts), StatsCalculator.compute(pts.shuffled(Random(1))))
     }
 
     @Test

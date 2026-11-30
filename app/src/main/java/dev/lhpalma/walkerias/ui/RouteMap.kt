@@ -1,9 +1,5 @@
 package dev.lhpalma.walkerias.ui
 
-import androidx.compose.ui.graphics.Color
-
-import androidx.compose.ui.graphics.drawscope.rotate
-
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MotionEvent
@@ -11,7 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +41,7 @@ import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.map.RouteOverlay
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -137,9 +138,9 @@ fun RouteMap(
         }, modifier = Modifier.fillMaxSize())
 
         val target = here ?: stats.last?.let { LatLng(it.lat, it.lon) }
-        androidx.compose.foundation.layout.Column(
+        Column(
             Modifier.align(Alignment.BottomEnd).padding(8.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             CompassButton(bearing, following = following) {
                 if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
@@ -253,7 +254,7 @@ internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, follo
     Box(
         modifier = modifier.size(44.dp)
             .background(Walkerias.Bg)
-            .border(if (following) 2.dp else 1.dp, if (following) Color(0xFFF2C94C) else Walkerias.LineStrong)
+            .border(if (following) 2.dp else 1.dp, if (following) Walkerias.Yellow else Walkerias.LineStrong)
             .clickable(role = Role.Button, onClickLabel = if (following) "Voltar o norte para cima" else "Girar o mapa com o celular", onClick = onClick)
             .semantics { contentDescription = "Bússola: ${((360 - bearing) % 360).toInt()} graus" },
         contentAlignment = Alignment.Center,
@@ -262,7 +263,7 @@ internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, follo
             val px = size.width / 11f
             rotate(-bearing.toFloat()) {
                 fun cell(x: Int, y: Int, c: Color) = drawRect(c, Offset(x * px, y * px), Size(px, px))
-                val north = Color(0xFFF2C94C)
+                val north = Walkerias.Yellow
                 val south = Walkerias.Muted
                 // agulha em losango de 11 células: metade de cima norte, de baixo sul
                 for (y in 0..10) {
@@ -275,6 +276,6 @@ internal fun CompassButton(bearing: Double, modifier: Modifier = Modifier, follo
 }
 
 /** Move a câmera deslizando (600 ms) ou de uma vez. */
-internal fun org.maplibre.android.maps.MapLibreMap.go(update: org.maplibre.android.camera.CameraUpdate, animate: Boolean) {
+internal fun MapLibreMap.go(update: CameraUpdate, animate: Boolean) {
     if (animate) animateCamera(update, 600) else moveCamera(update)
 }

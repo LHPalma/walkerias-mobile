@@ -5,6 +5,7 @@ import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.domain.Modes
 import dev.lhpalma.walkerias.domain.regions.DistrictIndex
 import dev.lhpalma.walkerias.domain.regions.DistrictSet
+import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.testutil.Track
 import dev.lhpalma.walkerias.testutil.squareDistrict
 import org.junit.Assert.assertEquals
@@ -35,7 +36,7 @@ class ExploreGridTest {
         assertTrue(out.size in 3..9)
         assertTrue(ExploreGrid.of(Track.BASE_LAT, Track.BASE_LON) in out)
         for (id in out) {
-            val d = VisitRules.distM(Track.BASE_LAT, Track.BASE_LON, ExploreGrid.centerLat(ExploreGrid.rowOf(id)), ExploreGrid.centerLon(ExploreGrid.colOf(id)))
+            val d = Geo.distM(Track.BASE_LAT, Track.BASE_LON, ExploreGrid.centerLat(ExploreGrid.rowOf(id)), ExploreGrid.centerLon(ExploreGrid.colOf(id)))
             assertTrue("quadrado a ${d}m", d < 30.0 + ExploreGrid.CELL_M)
         }
     }

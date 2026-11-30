@@ -1,6 +1,7 @@
 package dev.lhpalma.walkerias.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -53,6 +54,8 @@ data class Settings(
     val effectsMode: EffectsMode = EffectsMode.BEAUTY,
     /** Escolhas do modo avançado (as outras ficam guardadas, mas só valem nele). */
     val customEffects: Set<Effect> = Effect.entries.toSet(),
+    /** Nome mostrado no PERFIL (vazio = "EXPLORADOR"). */
+    val profileName: String = "",
 ) {
     val effects: Effects get() = when (effectsMode) {
         EffectsMode.PERFORMANCE -> Effects.NONE
@@ -77,6 +80,7 @@ class SettingsRepository(private val context: Context) {
         val vehiclesDiscover = booleanPreferencesKey("vehicles_discover")
         val regionsWifiOnly = booleanPreferencesKey("regions_wifi_only")
         val effectsMode = stringPreferencesKey("effects_mode")
+        val profileName = stringPreferencesKey("profile_name")
         fun effect(e: Effect) = booleanPreferencesKey("effect_" + e.name.lowercase())
     }
 
@@ -96,8 +100,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStreetNames(value: Boolean) = edit { it[Keys.streetNames] = value }
     suspend fun setExplore3d(value: Boolean) = edit { it[Keys.explore3d] = value }
     suspend fun setTrackingEnabled(value: Boolean) = edit { it[Keys.tracking] = value }
+    suspend fun setProfileName(value: String) = edit { it[Keys.profileName] = value.trim().take(24) }
 
-    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+    private suspend fun edit(block: (MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }
     }
 
@@ -114,5 +119,6 @@ class SettingsRepository(private val context: Context) {
         regionsWifiOnly = this[Keys.regionsWifiOnly] ?: true,
         effectsMode = this[Keys.effectsMode]?.let { runCatching { EffectsMode.valueOf(it) }.getOrNull() } ?: EffectsMode.BEAUTY,
         customEffects = Effect.entries.filter { this[Keys.effect(it)] ?: true }.toSet(),
+        profileName = this[Keys.profileName] ?: "",
     )
 }

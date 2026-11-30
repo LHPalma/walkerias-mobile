@@ -3,6 +3,8 @@ package dev.lhpalma.walkerias.domain.streets
 import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.testutil.Track
 import dev.lhpalma.walkerias.testutil.squareDistrict
+import kotlin.math.abs
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,7 +24,7 @@ private object M {
     }
     /** Caminho de (e1, n1) a (e2, n2) com um ponto a cada 10 m. */
     fun walk(e1: Double, n1: Double, e2: Double, n2: Double): Pair<DoubleArray, DoubleArray> {
-        val d = kotlin.math.hypot(e2 - e1, n2 - n1); val n = (d / 10).toInt()
+        val d = hypot(e2 - e1, n2 - n1); val n = (d / 10).toInt()
         return DoubleArray(n + 1) { lat(n1 + (n2 - n1) * it / n) } to DoubleArray(n + 1) { lon(e1 + (e2 - e1) * it / n) }
     }
 }
@@ -106,4 +108,4 @@ class StreetMatcherTest {
 }
 
 private fun assertEquals(expected: Int, actual: Int, tol: Int) =
-    assertTrue("esperado $expected±$tol, veio $actual", kotlin.math.abs(expected - actual) <= tol)
+    assertTrue("esperado $expected±$tol, veio $actual", abs(expected - actual) <= tol)

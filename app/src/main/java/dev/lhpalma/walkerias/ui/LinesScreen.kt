@@ -1,11 +1,6 @@
 package dev.lhpalma.walkerias.ui
 
-import android.annotation.SuppressLint
-import android.graphics.PointF
 import android.graphics.RectF
-import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,12 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,37 +32,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.lhpalma.walkerias.data.MapMode
 import dev.lhpalma.walkerias.domain.rail.RailLine
 import dev.lhpalma.walkerias.domain.rail.RailSummary
 import dev.lhpalma.walkerias.domain.rail.StationState
 import dev.lhpalma.walkerias.map.LinesLayers
-import dev.lhpalma.walkerias.map.MapStyle
 import dev.lhpalma.walkerias.ui.theme.Walkerias
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 
 private fun lineColor(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
 
@@ -290,7 +272,7 @@ private fun StationKey(text: String, state: StationState) {
                 StationState.PASSED -> drawRect(Walkerias.Text, Offset(0f, w / 2), Size(w, w / 2))
                 else -> Unit
             }
-            drawRect(Walkerias.Text, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w / 6))
+            drawRect(Walkerias.Text, style = Stroke(width = w / 6))
         }
         Text(text, style = Walkerias.label.copy(fontSize = 8.sp, color = Walkerias.TextSoft))
     }
@@ -298,9 +280,6 @@ private fun StationKey(text: String, state: StationState) {
 
 // ---------------------------------------------------------------------------------------
 
-private const val LINES_TILT = 55.0
-
-@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun LinesMap(
     rail: RailSummary,
@@ -315,152 +294,46 @@ private fun LinesMap(
     onLine: (String?) -> Unit,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
-    val mapView = remember {
-        MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).foregroundLoadColor(0xFF0B0C0D.toInt()))
-            .apply { onCreate(Bundle()) }
-    }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
-    var bearing by remember { mutableStateOf(0.0) }
-    var following by remember { mutableStateOf(false) }
-    // começa na Sé, vendo o centro da rede
+    val state = rememberExploreMapState()
+    // começa na Sé, vendo o centro da rede (ou perto de você, se já tiver posição)
     val start = remember { here ?: LatLng(-23.5503, -46.6339) }
-    val currentOnStation by rememberUpdatedState(onStation)
-    val currentOnLine by rememberUpdatedState(onLine)
+    val camera = remember { ExploreCamera(startZoom = if (here != null) 13.5 else 11.0, minZoom = 9.0, recenterZoom = 15.0) }
 
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
-                else -> Unit
+    ExploreMapHost(
+        state = state, start = start, camera = camera, threeD = threeD, onToggle3d = onToggle3d,
+        here = here, animateCamera = animateCamera, autoZoom = autoZoom, streetNames = false, modifier = modifier,
+        onInstall = { s -> LinesLayers.install(s, density) },
+        onClick = { m, p ->
+            val pt = m.projection.toScreenLocation(p)
+            val r = 14 * density
+            val box = RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r)
+            val st = m.queryRenderedFeatures(box, LinesLayers.LAYER_STATIONS).firstNotNullOfOrNull { it.getStringProperty("id") }
+            if (st != null) onStation(st)
+            else {
+                val ln = m.queryRenderedFeatures(box, *LinesLayers.LAYER_HOPS).firstNotNullOfOrNull { it.getStringProperty("line") }
+                if (ln != null) onLine(ln) else { onStation(null); onLine(null) }
             }
-        }
-        val attach = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { lifecycle.addObserver(observer) }
-            override fun onViewDetachedFromWindow(v: View) = Unit
-        }
-        if (mapView.isAttachedToWindow) lifecycle.addObserver(observer) else mapView.addOnAttachStateChangeListener(attach)
-        onDispose {
-            mapView.removeOnAttachStateChangeListener(attach)
-            lifecycle.removeObserver(observer)
-            mapView.onPause(); mapView.onStop(); mapView.onDestroy()
-        }
-    }
+        },
+    )
 
-    Box(modifier) {
-        AndroidView(factory = {
-            mapView.also { view ->
-                view.setOnTouchListener { v, ev ->
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                    false
-                }
-                view.getMapAsync { m ->
-                    m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isCompassEnabled = false // a nossa, pixelada, fica nos botões
-                    m.uiSettings.isRotateGesturesEnabled = true
-                    m.uiSettings.isTiltGesturesEnabled = threeD
-                    m.uiSettings.setAttributionTintColor(0xFF8E959B.toInt())
-                    m.setMinZoomPreference(9.0)
-                    m.setMaxZoomPreference(18.0)
-                    m.setMaxPitchPreference(60.0)
-                    m.cameraPosition = CameraPosition.Builder().target(start).zoom(here?.let { 13.5 } ?: 11.0).tilt(if (threeD) LINES_TILT else 0.0).build()
-                    m.addOnCameraMoveListener { bearing = m.cameraPosition.bearing }
-                    m.addOnCameraMoveStartedListener { reason ->
-                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
-                    }
-                    m.addOnMapClickListener { p ->
-                        val pt = m.projection.toScreenLocation(p)
-                        val r = 14 * density
-                        val box = RectF(pt.x - r, pt.y - r, pt.x + r, pt.y + r)
-                        val st = m.queryRenderedFeatures(box, LinesLayers.LAYER_STATIONS).firstNotNullOfOrNull { it.getStringProperty("id") }
-                        if (st != null) { currentOnStation(st); return@addOnMapClickListener true }
-                        val ln = m.queryRenderedFeatures(box, *LinesLayers.LAYER_HOPS).firstNotNullOfOrNull { it.getStringProperty("line") }
-                        if (ln != null) currentOnLine(ln) else { currentOnStation(null); currentOnLine(null) }
-                        true
-                    }
-                    map = m
-                }
-            }
-        }, modifier = Modifier.fillMaxSize())
-
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
-        ) {
-            CompassButton(bearing, following = following) {
-                if (following) { following = false; map?.go(CameraUpdateFactory.bearingTo(0.0), animateCamera) } else following = true
-            }
-            Box(
-                Modifier.size(44.dp).background(Walkerias.Bg).border(1.dp, Walkerias.LineStrong)
-                    .clickable(role = Role.Button, onClickLabel = if (threeD) "Mudar para 2D" else "Mudar para 3D", onClick = onToggle3d),
-                contentAlignment = Alignment.Center,
-            ) { Text(if (threeD) "2D" else "3D", style = Walkerias.pixel.copy(fontSize = 12.sp)) }
-            if (here != null) {
-                RecenterButton(active = false) {
-                    map?.go(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(here).zoom(15.0).tilt(if (threeD) LINES_TILT else 0.0).build()), animateCamera)
-                }
-            }
-        }
-    }
-
-    val heading by rememberHeading(following, here)
-    LaunchedEffect(map, heading) {
-        val m = map ?: return@LaunchedEffect
-        val h = heading ?: return@LaunchedEffect
-        if (following) m.moveCamera(CameraUpdateFactory.bearingTo(h))
-    }
-
-    // "você está aqui"
-    LaunchedEffect(style, here) {
-        val s = style ?: return@LaunchedEffect
-        dev.lhpalma.walkerias.map.HereLayer.update(s, here)
-    }
-
-    LaunchedEffect(map, threeD) {
-        val m = map ?: return@LaunchedEffect
-        m.uiSettings.isTiltGesturesEnabled = threeD
-        val cam = m.cameraPosition
-        val want = if (threeD) LINES_TILT else 0.0
-        if (cam.tilt != want) m.go(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cam).tilt(want).build()), animateCamera)
-    }
-
-    LaunchedEffect(map, autoZoom, threeD) {
-        val m = map ?: return@LaunchedEffect
-        style = null
-        m.setStyle(Style.Builder().fromJson(MapStyle.json(if (threeD) MapMode.ALWAYS_3D else MapMode.ONLY_2D, autoZoom, streetNames = false))) { s ->
-            LinesLayers.install(s, density)
-            dev.lhpalma.walkerias.map.HereLayer.install(s)
-            style = s
-            m.triggerRepaint()
-        }
-    }
-
-    LaunchedEffect(style, rail) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, rail) {
+        val s = state.style ?: return@LaunchedEffect
         val prepared = withContext(Dispatchers.Default) { LinesLayers.prepare(rail) }
         if (!s.isFullyLoaded) return@LaunchedEffect
         LinesLayers.apply(s, prepared)
     }
 
-    LaunchedEffect(style, selectedLine, rail.net) {
-        val s = style ?: return@LaunchedEffect
+    LaunchedEffect(state.style, selectedLine, rail.net) {
+        val s = state.style ?: return@LaunchedEffect
         if (!s.isFullyLoaded) return@LaunchedEffect
         LinesLayers.select(s, rail, selectedLine)
     }
 
     // escolheu uma linha na lista: enquadra ela
-    LaunchedEffect(map, focus) {
+    LaunchedEffect(state.map, focus) {
         if (focus == 0) return@LaunchedEffect
-        val m = map ?: return@LaunchedEffect
+        val m = state.map ?: return@LaunchedEffect
         val l = rail.net?.lines?.firstOrNull { it.id == selectedLine } ?: return@LaunchedEffect
         val b = LatLngBounds.Builder()
         l.hops.forEach { h -> for (i in h.lat.indices) b.include(LatLng(h.lat[i], h.lon[i])) }

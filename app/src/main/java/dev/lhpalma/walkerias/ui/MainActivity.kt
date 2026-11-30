@@ -1,7 +1,6 @@
 package dev.lhpalma.walkerias.ui
 
-import kotlinx.coroutines.launch
-
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,11 +14,15 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.location.MotionHints
 import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.ui.components.Tab
@@ -27,19 +30,23 @@ import dev.lhpalma.walkerias.ui.components.TabBar
 import dev.lhpalma.walkerias.ui.components.TopBar
 import dev.lhpalma.walkerias.ui.theme.Walkerias
 import dev.lhpalma.walkerias.ui.theme.WalkeriasTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    private val explore: ExploreViewModel by viewModels()
+    private val diag: DiagnosticsViewModel by viewModels()
+    private val profile: ProfileViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { WalkeriasTheme { WalkeriasRoot(vm) } }
+        setContent { WalkeriasTheme { WalkeriasRoot(vm, explore, diag, profile) } }
     }
 }
 
 @Composable
-private fun WalkeriasRoot(vm: MainViewModel) {
+private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: DiagnosticsViewModel, profile: ProfileViewModel) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val day by vm.selectedDay.collectAsStateWithLifecycle()
@@ -54,17 +61,21 @@ private fun WalkeriasRoot(vm: MainViewModel) {
     val importStatus by vm.importStatus.collectAsStateWithLifecycle()
     val redetecting by vm.redetecting.collectAsStateWithLifecycle()
     val daySegments by vm.daySegments.collectAsStateWithLifecycle()
-    val exploreSummary by vm.exploreSummary.collectAsStateWithLifecycle()
-    val exploreCells by vm.exploreCells.collectAsStateWithLifecycle()
-    val lastPoint by vm.lastPoint.collectAsStateWithLifecycle()
-    val regionStatus by vm.regionStatus.collectAsStateWithLifecycle()
-    val streetsSummary by vm.streetsSummary.collectAsStateWithLifecycle()
-    val streetStatus by vm.streetStatus.collectAsStateWithLifecycle()
-    val hotspotsSummary by vm.hotspotsSummary.collectAsStateWithLifecycle()
-    val checkIn by vm.checkIn.collectAsStateWithLifecycle()
-    val railSummary by vm.railSummary.collectAsStateWithLifecycle()
-    val health by vm.health.collectAsStateWithLifecycle()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val exploreSummary by explore.summary.collectAsStateWithLifecycle()
+    val exploreCells by explore.cells.collectAsStateWithLifecycle()
+    val lastPoint by explore.lastPoint.collectAsStateWithLifecycle()
+    val regionStatus by explore.regionStatus.collectAsStateWithLifecycle()
+    val streetsSummary by explore.streets.collectAsStateWithLifecycle()
+    val streetStatus by explore.streetStatus.collectAsStateWithLifecycle()
+    val hotspotsSummary by explore.hotspots.collectAsStateWithLifecycle()
+    val checkIn by explore.checkIn.collectAsStateWithLifecycle()
+    val railSummary by explore.rail.collectAsStateWithLifecycle()
+    val busSummary by explore.bus.collectAsStateWithLifecycle()
+    val busMessage by explore.busMessage.collectAsStateWithLifecycle()
+    val busBusy by explore.busBusy.collectAsStateWithLifecycle()
+    val health by diag.health.collectAsStateWithLifecycle()
+    val profileSummary by profile.summary.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.HOJE) }
     var showSetup by rememberSaveable { mutableStateOf(!Permissions.canTrack(context)) }
 
@@ -103,10 +114,13 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                 )
                 Tab.EXPLORAR -> ExploreScreen(
                     summary = exploreSummary, cells = exploreCells, settings = settings, here = lastPoint,
-                    streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { vm.downloadStreets() },
-                    hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = vm::checkIn,
-                    onToggle3d = { vm.setExplore3d(!settings.explore3d) },
+                    streets = streetsSummary, streetStatus = streetStatus, onDownloadStreets = { explore.downloadStreets() },
+                    hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = explore::checkIn,
+                    onToggle3d = { explore.setExplore3d(!settings.explore3d) },
                     rail = railSummary,
+                    bus = busSummary, busMessage = busMessage, busBusy = busBusy,
+                    onBusDecide = explore::busDecide, onBusUndo = explore::busUndo,
+                    onBusCheckIn = explore::busCheckIn, onBusDismiss = explore::dismissBusMessage,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,
@@ -117,6 +131,7 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     yearDistances = yearDistances,
                     onPickerYear = vm::showPickerYear,
                 )
+                Tab.PERFIL -> ProfileScreen(summary = profileSummary, name = settings.profileName, onName = profile::setName)
                 Tab.AJUSTES -> AjustesScreen(
                     settings = settings,
                     onMapMode = vm::setMapMode,
@@ -142,25 +157,25 @@ private fun WalkeriasRoot(vm: MainViewModel) {
                     onRegionsWifiOnly = vm::setRegionsWifiOnly,
                     onEffectsMode = vm::setEffectsMode,
                     onEffect = vm::setEffect,
-                    onDownloadRegions = { vm.downloadRegionsHere() },
+                    onDownloadRegions = { explore.downloadRegionsHere() },
                     regionStatus = regionStatus,
-                    onDownloadStreets = { vm.downloadStreets() },
+                    onDownloadStreets = { explore.downloadStreets() },
                     streetStatus = streetStatus,
                     health = health,
                     onExportDiagnostics = {
                         scope.launch {
-                            val f = vm.exportDiagnostics()
-                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f)
-                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                            val f = diag.export()
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
+                            val send = Intent(Intent.ACTION_SEND)
                                 .setType("application/zip")
-                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                .putExtra(android.content.Intent.EXTRA_SUBJECT, f.name)
-                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            context.startActivity(android.content.Intent.createChooser(send, "Mandar diagnóstico"))
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .putExtra(Intent.EXTRA_SUBJECT, f.name)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(Intent.createChooser(send, "Mandar diagnóstico"))
                         }
                     },
-                    diagnosticsStatus = { vm.diagnosticsStatus() },
-                    regionSummary = androidx.compose.runtime.remember(regionStatus, exploreSummary) { dev.lhpalma.walkerias.data.regions.RegionRepository.summary() },
+                    diagnosticsStatus = { diag.status() },
+                    regionSummary = remember(regionStatus, exploreSummary) { RegionRepository.summary() },
                 )
             }
         }

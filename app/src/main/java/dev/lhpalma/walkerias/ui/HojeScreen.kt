@@ -1,7 +1,11 @@
 package dev.lhpalma.walkerias.ui
 
+import android.annotation.SuppressLint
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,57 +14,54 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import android.annotation.SuppressLint
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
-import dev.lhpalma.walkerias.ui.components.DayPickerSheet
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.platform.LocalContext
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
-import dev.lhpalma.walkerias.domain.StatsCalculator
-import dev.lhpalma.walkerias.location.Permissions
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.tasks.await
-import org.maplibre.android.geometry.LatLng
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.lhpalma.walkerias.data.ActivitySegment
-import dev.lhpalma.walkerias.data.PointSource
-import dev.lhpalma.walkerias.domain.Modes
-import dev.lhpalma.walkerias.domain.Stop
-import dev.lhpalma.walkerias.domain.YearSummaryCalculator
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import dev.lhpalma.walkerias.data.ActivitySegment
+import dev.lhpalma.walkerias.data.Effect
+import dev.lhpalma.walkerias.data.PointSource
 import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.diag.TrackingHealth
 import dev.lhpalma.walkerias.domain.DayStats
 import dev.lhpalma.walkerias.domain.Format
+import dev.lhpalma.walkerias.domain.Modes
+import dev.lhpalma.walkerias.domain.StatsCalculator
+import dev.lhpalma.walkerias.domain.Stop
+import dev.lhpalma.walkerias.domain.YearSummaryCalculator
+import dev.lhpalma.walkerias.location.Permissions
 import dev.lhpalma.walkerias.ui.components.BlockButton
+import dev.lhpalma.walkerias.ui.components.DayPickerSheet
 import dev.lhpalma.walkerias.ui.components.PixelArrow
 import dev.lhpalma.walkerias.ui.components.SectionLabel
 import dev.lhpalma.walkerias.ui.components.Tile
@@ -70,6 +71,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
+import org.maplibre.android.geometry.LatLng
 
 private val pt = Locale.forLanguageTag("pt-BR")
 private val dayFmt = DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", pt)
@@ -92,7 +96,7 @@ fun HojeScreen(
     onPickerYear: (Int) -> Unit = {},
     segments: List<ActivitySegment> = emptyList(),
     onCorrectSegment: (Long, String) -> Unit = { _, _ -> },
-    health: dev.lhpalma.walkerias.diag.TrackingHealth = dev.lhpalma.walkerias.diag.TrackingHealth(),
+    health: TrackingHealth = TrackingHealth(),
 ) {
     val isToday = day == LocalDate.now()
     var showPicker by remember { mutableStateOf(false) }
@@ -138,7 +142,7 @@ fun HojeScreen(
                     stats = stats, mode = settings.mapMode, autoZoom = settings.autoZoom,
                     showNow = isToday && (settings.trackingEnabled || demoRunning),
                     here = here, fitKey = day, streetNames = settings.streetNames,
-                    animateCamera = dev.lhpalma.walkerias.data.Effect.CAMERA in settings.effects, modifier = Modifier.fillMaxSize()
+                    animateCamera = Effect.CAMERA in settings.effects, modifier = Modifier.fillMaxSize()
                 )
                 val chip = when {
                     demoRunning -> "SIMULANDO ${(demoProgress * 100).toInt()}%"
@@ -392,10 +396,10 @@ internal fun rememberHere(active: Boolean): LatLng? {
 /** Calendário pixelado 9x9 ao lado da data. */
 @Composable
 private fun CalendarIcon() {
-    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+    Canvas(Modifier.size(14.dp)) {
         val px = size.width / 9f
         val c = Walkerias.TextSoft
-        fun cell(x: Int, y: Int) = drawRect(c, androidx.compose.ui.geometry.Offset(x * px, y * px), androidx.compose.ui.geometry.Size(px, px))
+        fun cell(x: Int, y: Int) = drawRect(c, Offset(x * px, y * px), Size(px, px))
         for (x in 0..8) { cell(x, 1); cell(x, 2); cell(x, 8) }
         for (y in 1..8) { cell(0, y); cell(8, y) }
         cell(2, 0); cell(6, 0)

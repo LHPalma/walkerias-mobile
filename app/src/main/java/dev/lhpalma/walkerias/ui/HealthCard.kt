@@ -1,5 +1,6 @@
 package dev.lhpalma.walkerias.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -24,7 +25,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val Yellow = Color(0xFFF2C94C)
 
 /**
  * Avisos do HOJE sobre a gravação: o que pode ter feito o GPS falhar e como resolver.
@@ -54,7 +54,7 @@ fun HealthCard(h: TrackingHealth, trackingOn: Boolean, modifier: Modifier = Modi
         if (h.crashAt != null) add("O app fechou sozinho às ${h.crashAt}. O erro foi salvo: exporte o diagnóstico nos Ajustes e me mande.")
     }
     if (lines.isEmpty()) return
-    Column(modifier.fillMaxWidth().border(1.dp, Yellow).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().border(1.dp, Walkerias.Yellow).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("ATENÇÃO NA GRAVAÇÃO")
         lines.forEach { Text("· $it", style = Walkerias.small.copy(color = Walkerias.Text)) }
         if (trackingOn && (!h.batteryFree || h.gapsToday.isNotEmpty() || h.state.alert)) {
@@ -76,7 +76,7 @@ fun HealthCard(h: TrackingHealth, trackingOn: Boolean, modifier: Modifier = Modi
     }
 }
 
-fun openAppSettings(context: android.content.Context) {
+fun openAppSettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

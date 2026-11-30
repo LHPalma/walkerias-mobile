@@ -1,10 +1,11 @@
 package dev.lhpalma.walkerias.map
 
 import dev.lhpalma.walkerias.domain.regions.District
+import dev.lhpalma.walkerias.domain.regions.Geo
 import dev.lhpalma.walkerias.domain.streets.StreetProgressView
 import dev.lhpalma.walkerias.domain.streets.StreetRules
-import dev.lhpalma.walkerias.domain.streets.StreetSampler
 import dev.lhpalma.walkerias.domain.streets.StreetState
+import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.literal
@@ -28,7 +29,6 @@ import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textLetterSpacing
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -41,7 +41,7 @@ import org.maplibre.geojson.Point
  * grosso) e descobertas (brancas, com o nome).
  */
 object StreetsLayers {
-    private const val YELLOW = ExploreLayers.YELLOW
+    private const val YELLOW = MapColors.YELLOW
     private const val SRC_STREETS = "streets-all"
     private const val SRC_WALKED = "streets-walked"
     private const val SRC_SEL = "streets-selected"
@@ -50,12 +50,12 @@ object StreetsLayers {
 
     fun install(style: Style) {
         if (style.getSource(SRC_STREETS) != null) return
-        style.addLayer(BackgroundLayer("streets-veil").withProperties(backgroundColor("#0B0C0D"), backgroundOpacity(0.72f)))
+        style.addLayer(BackgroundLayer("streets-veil").withProperties(backgroundColor(MapColors.BG), backgroundOpacity(0.72f)))
         listOf(SRC_STREETS, SRC_WALKED, SRC_SEL, SRC_DISTRICTS, SRC_LABELS).forEach {
             style.addSource(GeoJsonSource(it, FeatureCollection.fromFeatures(emptyList())))
         }
         style.addLayer(LineLayer("streets-districts", SRC_DISTRICTS).withProperties(
-            lineColor("#EDEDED"), lineOpacity(0.25f), lineWidth(1f), lineDasharray(arrayOf(2f, 2f))))
+            lineColor(MapColors.TEXT), lineOpacity(0.25f), lineWidth(1f), lineDasharray(arrayOf(2f, 2f))))
         style.addLayer(LineLayer("streets-unknown", SRC_STREETS).withFilter(eq(get("s"), literal(0))).withProperties(
             lineColor("#6B7278"), lineOpacity(0.55f), lineWidth(1f), lineDasharray(arrayOf(1f, 2f))))
         style.addLayer(LineLayer("streets-progress", SRC_STREETS).withFilter(eq(get("s"), literal(1))).withProperties(
@@ -63,15 +63,15 @@ object StreetsLayers {
         style.addLayer(LineLayer("streets-walked", SRC_WALKED).withProperties(
             lineColor(YELLOW), lineWidth(3f), lineCap(Property.LINE_CAP_SQUARE), lineJoin(Property.LINE_JOIN_MITER)))
         style.addLayer(LineLayer("streets-found", SRC_STREETS).withFilter(eq(get("s"), literal(2))).withProperties(
-            lineColor("#EDEDED"), lineWidth(2.5f), lineJoin(Property.LINE_JOIN_MITER)))
+            lineColor(MapColors.TEXT), lineWidth(2.5f), lineJoin(Property.LINE_JOIN_MITER)))
         style.addLayer(LineLayer("streets-selected", SRC_SEL).withProperties(
             lineColor(YELLOW), lineWidth(5f), lineOpacity(0.9f)))
         style.addLayer(SymbolLayer("streets-names", SRC_STREETS).withFilter(eq(get("s"), literal(2))).withProperties(
             symbolPlacement(Property.SYMBOL_PLACEMENT_LINE), textField(get("n")), textFont(arrayOf(MapStyle.STREET_FONT)),
-            textSize(10f), textLetterSpacing(0.05f), textColor("#EDEDED"), textHaloColor("#0B0C0D"), textHaloWidth(1.6f)))
+            textSize(10f), textLetterSpacing(0.05f), textColor(MapColors.TEXT), textHaloColor(MapColors.BG), textHaloWidth(1.6f)))
         style.addLayer(SymbolLayer("streets-district-labels", SRC_LABELS).withProperties(
             textField(get("t")), textFont(arrayOf(MapStyle.STREET_FONT)), textSize(10f),
-            textColor(get("c")), textHaloColor("#0B0C0D"), textHaloWidth(1.6f)))
+            textColor(get("c")), textHaloColor(MapColors.BG), textHaloWidth(1.6f)))
     }
 
     /** Rótulo de bairro no mapa de ruas. */
@@ -128,7 +128,7 @@ object StreetsLayers {
         for (k in 0 until st.samples) {
             if (!bits[k]) { flush(); continue }
             if (run.isNotEmpty() && k > 0 &&
-                StreetSampler.distM(st.sampleLat[k - 1], st.sampleLon[k - 1], st.sampleLat[k], st.sampleLon[k]) > StreetRules.STEP_M * 1.6
+                Geo.distM(st.sampleLat[k - 1], st.sampleLon[k - 1], st.sampleLat[k], st.sampleLon[k]) > StreetRules.STEP_M * 1.6
             ) flush()
             run += Point.fromLngLat(st.sampleLon[k], st.sampleLat[k])
         }
