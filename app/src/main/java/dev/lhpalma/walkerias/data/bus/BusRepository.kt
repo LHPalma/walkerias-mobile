@@ -17,7 +17,9 @@ import dev.lhpalma.walkerias.data.DayProcessor
 import dev.lhpalma.walkerias.data.ExploreRepository
 import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.TrackDatabase
+import dev.lhpalma.walkerias.data.cities.CityRepository
 import dev.lhpalma.walkerias.data.rail.RailRepository
+import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.domain.Modes
 import dev.lhpalma.walkerias.domain.bus.Bus
 import dev.lhpalma.walkerias.domain.bus.BusCandidate
@@ -257,7 +259,8 @@ object BusRepository {
     private fun credit(n: BusNetwork): String {
         val date = runCatching { java.time.LocalDate.parse(n.built).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(n.built)
         val lines = n.patterns.map { it.code }.distinct().size
-        return "${n.city}: ${if (lines > 0) "$lines linhas e " else ""}pontos © colaboradores do OpenStreetMap (baixados em $date)"
+        val what = if (n.patterns.isNotEmpty() && n.stops.size <= n.patterns.sumOf { it.stops.size }) "$lines linhas" else if (lines > 0) "$lines linhas e pontos" else "pontos"
+        return "${n.city}: $what © colaboradores do OpenStreetMap (baixados em $date)"
     }
 
     /** Cidades com pontos baixados do OSM: área -> pontos daquela cidade. */
@@ -266,6 +269,26 @@ object BusRepository {
             val area = f.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
             runCatching { area to BusCodec.decode(f.readText()) }.getOrNull()
         }
+
+    /** Depois disso, os ônibus do OSM de uma cidade são baixados de novo (linhas mudam). */
+    private const val REFRESH_DAYS = 30L
+
+    /**
+     * Garante os ônibus do OSM de todas as cidades que o app conhece: baixa as que ainda não
+     * têm (ou estão velhas) em segundo plano, respeitando o "só no Wi-Fi". Em São Paulo vêm só
+     * as linhas de fora da SPTrans (EMTU e outras).
+     */
+    suspend fun ensureCities(context: Context) {
+        val index = RegionRepository.load(context)
+        val files = File(context.filesDir, DIR).listFiles().orEmpty().associateBy { it.nameWithoutExtension.toLongOrNull() }
+        val old = System.currentTimeMillis() - REFRESH_DAYS * 24 * 3600_000L
+        val wifi = context.app.settings.current().regionsWifiOnly
+        for (s in index.sets) {
+            val f = files[s.osmAreaId]
+            if (f != null && f.lastModified() > old) continue
+            CityRepository.downloadBus(context, s, wifiOnly = wifi, quiet = true)
+        }
+    }
 
     /** Linhas incompletas no OSM de uma cidade baixada (área -> nomes). */
     fun skipped(context: Context): Map<Long, List<String>> =
@@ -279,7 +302,8 @@ object BusRepository {
      * coleção e reprocessa a etapa de ônibus. Devolve os pontos, as linhas e as incompletas.
      */
     suspend fun downloadCity(context: Context, areaId: Long, city: String): OsmBusCity = withContext(Dispatchers.IO) {
-        val osm = OverpassBus.parse(Overpass.query(OverpassBus.query(areaId)))
+        val extraOnly = areaId == RegionRepository.embeddedAreaId
+        val osm = OverpassBus.parse(Overpass.query(OverpassBus.query(areaId, onlyExtraLines = extraOnly)))
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         File(dir, "$areaId.json").writeText(BusCodec.encode(city, "OpenStreetMap", java.time.LocalDate.now().toString(), osm.stops, osm.patterns, osm.skipped))
         reload(context)
@@ -385,9 +409,10 @@ object BusRepository {
         return r
     }
 
-    /** Na abertura: coleção nova (ou regra mudou) = processa todos os dias. */
+    /** Na abertura: coleção nova (ou regra mudou) = processa todos os dias; ônibus do OSM em dia. */
     suspend fun ensureFresh(context: Context) {
         load(context) ?: return
+        ensureCities(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getInt("bus_version", 0) != VERSION) {
             RailRepository.load(context)

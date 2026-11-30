@@ -231,4 +231,15 @@ class BusTest {
         assertEquals(listOf("osm:1", "osm:2"), listOf(merged.stops[p.stops[1]].id, merged.stops[p.stops[2]].id))
         assertTrue(!merged.bare(merged.stopIndex.getValue("osm:1")))
     }
+
+    @Test fun linhaDoOsmQueOPacoteJaTemFicaADoPacote() {
+        val st = loose
+        val la = st.map { it.lat }.toDoubleArray(); val lo = st.map { it.lon }.toDoubleArray()
+        val osm = BusNetwork("SP", "", "", st, listOf(
+            BusPattern("osm:r5", "100-10", "Linha 100 (OSM)", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+            BusPattern("osm:r6", "454", "EMTU 454", "", "", intArrayOf(0, 1), intArrayOf(0, 0), la, lo),
+        ))
+        val merged = BusNetwork.merge(net, listOf("SP: OSM" to osm))!!
+        assertEquals(listOf("100-10-0", "200-10-0", "osm:r6"), merged.patterns.map { it.id })
+    }
 }

@@ -130,6 +130,8 @@ class BusNetwork(
                 }
                 for (p in net.patterns) {
                     if (patterns.any { it.id == p.id }) continue
+                    // linha que o pacote (GTFS) já tem, cadastrada também no OSM: fica a do pacote
+                    if (base?.lines?.containsKey(p.code) == true) continue
                     patterns += BusPattern(p.id, p.code, p.name, p.headsign, p.color, IntArray(p.stops.size) { map[p.stops[it]] }, p.k, p.lat, p.lon)
                 }
             }

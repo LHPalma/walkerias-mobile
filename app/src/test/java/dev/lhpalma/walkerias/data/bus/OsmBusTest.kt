@@ -91,4 +91,12 @@ class OsmBusTest {
         assertEquals(osm.patterns[0].lat.last(), p.lat.last(), 1e-5)
         assertEquals(listOf("SCS-99"), BusCodec.skipped(text))
     }
+
+    @Test fun emSaoPauloSoAsLinhasDeForaDaSptrans() {
+        val q = OverpassBus.query(3600298285, onlyExtraLines = true)
+        assertTrue(q.contains("[\"network\"!~\"sptrans\",i]"))
+        assertTrue(q.contains("node(r.r)->.n;.n out;")) // só os pontos das linhas, não os 20 mil da cidade
+        assertTrue(!q.contains("(.s;node(r.r);)"))
+        assertTrue(OverpassBus.query(3600298170).contains("(.s;node(r.r);)"))
+    }
 }

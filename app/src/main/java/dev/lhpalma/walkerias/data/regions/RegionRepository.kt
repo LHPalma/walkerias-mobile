@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.lhpalma.walkerias.data.DayProcessor
+import dev.lhpalma.walkerias.data.bus.BusRepository
 import dev.lhpalma.walkerias.data.Overpass
 import dev.lhpalma.walkerias.data.OverpassException
 import dev.lhpalma.walkerias.domain.regions.DistrictIndex
@@ -108,6 +109,8 @@ class RegionDownloadWorker(context: Context, params: WorkerParameters) : Corouti
                 RegionRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados.")
                 // quadrados gravados antes ficaram sem bairro: refaz a conta
                 DayProcessor.rebuild(applicationContext, RegionRepository.index.value)
+                // cidade nova: os ônibus do OSM dela vêm em seguida
+                BusRepository.ensureCities(applicationContext)
             }
             Result.success()
         } catch (e: Exception) {

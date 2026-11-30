@@ -17,6 +17,7 @@ import dev.lhpalma.walkerias.data.bus.BusRepository
 import dev.lhpalma.walkerias.data.bus.OsmBusCity
 import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.data.streets.StreetRepository
+import dev.lhpalma.walkerias.diag.Diagnostics
 import dev.lhpalma.walkerias.domain.regions.DistrictSet
 import java.net.HttpURLConnection
 import java.net.URL
@@ -84,20 +85,31 @@ object CityRepository {
         _status.value = "Baixando ${r.name}…"
     }
 
-    fun downloadBus(context: Context, set: DistrictSet) {
-        enqueue(context, "bus-${set.osmAreaId}", workDataOf(CityDownloadWorker.KIND to "bus", "area" to set.osmAreaId, "name" to set.city))
-        _status.value = "Baixando os ônibus de ${set.city}…"
+    /**
+     * Ônibus do OSM de uma cidade. Pedido por você: agora, em qualquer rede. Automático
+     * ([quiet]): em segundo plano, sem trocar um download que já está na fila.
+     */
+    fun downloadBus(context: Context, set: DistrictSet, wifiOnly: Boolean = false, quiet: Boolean = false) {
+        enqueue(
+            context, "bus-${set.osmAreaId}", workDataOf(CityDownloadWorker.KIND to "bus", "area" to set.osmAreaId, "name" to set.city, "quiet" to quiet),
+            network = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
+            policy = if (quiet) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
+        )
+        if (!quiet) _status.value = "Baixando os ônibus de ${set.city}…"
     }
 
     fun downloadStreets(context: Context, set: DistrictSet) = StreetRepository.want(context, set.districts.map { it.id })
 
-    private fun enqueue(context: Context, name: String, data: androidx.work.Data) {
+    private fun enqueue(
+        context: Context, name: String, data: androidx.work.Data,
+        network: NetworkType = NetworkType.CONNECTED, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+    ) {
         val req = OneTimeWorkRequestBuilder<CityDownloadWorker>()
             .setInputData(data)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, Duration.ofMinutes(1))
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, req)
+        WorkManager.getInstance(context).enqueueUniqueWork(name, policy, req)
     }
 }
 
@@ -115,22 +127,22 @@ class CityDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
                     }
                     CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados.")
                     DayProcessor.rebuild(ctx, RegionRepository.index.value)
-                    if (set.osmAreaId != RegionRepository.embeddedAreaId) {
-                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados. Baixando os ônibus…")
-                        val osm = BusRepository.downloadCity(ctx, set.osmAreaId, set.city)
-                        CityRepository.setStatus("${set.city}: ${set.districts.size} bairros e ${busText(osm)}.")
-                    }
+                    CityRepository.setStatus("${set.city}: ${set.districts.size} bairros baixados. Baixando os ônibus…")
+                    val osm = BusRepository.downloadCity(ctx, set.osmAreaId, set.city)
+                    CityRepository.setStatus("${set.city}: ${set.districts.size} bairros e ${busText(osm)}.")
                 }
                 "bus" -> {
                     val osm = BusRepository.downloadCity(ctx, inputData.getLong("area", 0L), name)
-                    CityRepository.setStatus("$name: ${busText(osm)}.")
+                    Diagnostics.log(ctx, "ONIBUS", "$name: ${busText(osm)}")
+                    if (!inputData.getBoolean("quiet", false)) CityRepository.setStatus("$name: ${busText(osm)}.")
                 }
             }
             Result.success()
         } catch (e: Exception) {
             val why = (e as? OverpassException)?.reason ?: e.message ?: e.javaClass.simpleName
             val retry = (e as? OverpassException)?.retryable != false && runAttemptCount < 3
-            CityRepository.setStatus("Não consegui baixar $name ($why)." + if (retry) " Tento de novo em instantes." else "")
+            if (!inputData.getBoolean("quiet", false)) CityRepository.setStatus("Não consegui baixar $name ($why)." + if (retry) " Tento de novo em instantes." else "")
+            Diagnostics.log(ctx, "ONIBUS", "falhou baixar $name: $why")
             if (retry) Result.retry() else Result.failure()
         }
     }
@@ -141,7 +153,7 @@ class CityDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         /** "239 pontos e 9 linhas de ônibus (2 incompletas no OSM ficaram de fora)". */
         fun busText(osm: OsmBusCity): String {
             val lines = osm.patterns.map { it.code }.distinct().size
-            return "${osm.stops.size} pontos e $lines linha${if (lines == 1) "" else "s"} de ônibus" +
+            return "${osm.stops.size} pontos e $lines linha${if (lines == 1) "" else "s"} de ônibus do OpenStreetMap" +
                 if (osm.skipped.isNotEmpty()) " (${osm.skipped.size} incompleta${if (osm.skipped.size == 1) "" else "s"} no OpenStreetMap ficou de fora)" else ""
         }
     }

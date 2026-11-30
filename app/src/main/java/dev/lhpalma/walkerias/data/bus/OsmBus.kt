@@ -21,10 +21,21 @@ object OverpassBus {
     const val STOP_MAX_M = 60.0
     const val MIN_STOPS = 3
 
-    fun query(areaId: Long) =
-        "[out:json][timeout:180];area($areaId)->.a;" +
-            "(node(area.a)[\"highway\"=\"bus_stop\"];node(area.a)[\"public_transport\"=\"platform\"][\"bus\"=\"yes\"];)->.s;" +
-            "rel(bn.s)[\"route\"=\"bus\"]->.r;(.s;node(r.r);)->.n;.n out;.r out body;way(r.r);out geom;"
+    /**
+     * Pontos da área e linhas que passam por eles. Com [onlyExtraLines] (cidade que já tem as
+     * linhas do GTFS, como São Paulo): só as linhas de fora da SPTrans (EMTU e outras) e só
+     * os pontos delas, para não baixar de novo o que já vem no app.
+     */
+    fun query(areaId: Long, onlyExtraLines: Boolean = false): String {
+        val head = "[out:json][timeout:240];area($areaId)->.a;" +
+            "(node(area.a)[\"highway\"=\"bus_stop\"];node(area.a)[\"public_transport\"=\"platform\"][\"bus\"=\"yes\"];)->.s;"
+        return if (onlyExtraLines) {
+            head + "rel(bn.s)[\"route\"=\"bus\"][\"network\"!~\"sptrans\",i][\"operator\"!~\"sptrans\",i]->.r;" +
+                "node(r.r)->.n;.n out;.r out body;way(r.r);out geom;"
+        } else {
+            head + "rel(bn.s)[\"route\"=\"bus\"]->.r;(.s;node(r.r);)->.n;.n out;.r out body;way(r.r);out geom;"
+        }
+    }
 
     private val STOP_ROLES = setOf("stop", "stop_entry_only", "stop_exit_only")
     private val PLATFORM_ROLES = setOf("platform", "platform_entry_only", "platform_exit_only")
