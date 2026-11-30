@@ -70,6 +70,9 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
     val hotspotsSummary by explore.hotspots.collectAsStateWithLifecycle()
     val checkIn by explore.checkIn.collectAsStateWithLifecycle()
     val railSummary by explore.rail.collectAsStateWithLifecycle()
+    val busSummary by explore.bus.collectAsStateWithLifecycle()
+    val busMessage by explore.busMessage.collectAsStateWithLifecycle()
+    val busBusy by explore.busBusy.collectAsStateWithLifecycle()
     val health by diag.health.collectAsStateWithLifecycle()
     val profileSummary by profile.summary.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -115,6 +118,9 @@ private fun WalkeriasRoot(vm: MainViewModel, explore: ExploreViewModel, diag: Di
                     hotspots = hotspotsSummary, checkIn = checkIn, onCheckIn = explore::checkIn,
                     onToggle3d = { explore.setExplore3d(!settings.explore3d) },
                     rail = railSummary,
+                    bus = busSummary, busMessage = busMessage, busBusy = busBusy,
+                    onBusDecide = explore::busDecide, onBusUndo = explore::busUndo,
+                    onBusCheckIn = explore::busCheckIn, onBusDismiss = explore::dismissBusMessage,
                 )
                 Tab.HISTORICO -> HistoricoScreen(
                     year = historyYear,

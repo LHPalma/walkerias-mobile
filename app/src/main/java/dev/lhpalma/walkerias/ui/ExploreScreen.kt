@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import dev.lhpalma.walkerias.data.Effect
 import dev.lhpalma.walkerias.data.Effects
 import dev.lhpalma.walkerias.data.Settings
+import dev.lhpalma.walkerias.domain.bus.BusChoice
+import dev.lhpalma.walkerias.domain.bus.BusSummary
 import dev.lhpalma.walkerias.domain.explore.DistrictLevel
 import dev.lhpalma.walkerias.domain.explore.DistrictState
 import dev.lhpalma.walkerias.domain.explore.ExploreDistrict
@@ -67,9 +69,11 @@ import org.maplibre.android.maps.MapLibreMap
 
 
 /**
- * Aba EXPLORAR, com dois mapas que não se misturam:
+ * Aba EXPLORAR, com mapas que não se misturam:
  * - RUAS: cada rua dos bairros onde você andou, descoberta com 90% andado;
- * - REGIÕES: névoa pixelada que abre onde você andou, bairros com ◇ e a % liberada.
+ * - REGIÕES: névoa pixelada que abre onde você andou, bairros com ◇ e a % liberada;
+ * - LINHAS: coleção de trem e metrô;
+ * - ÔNIBUS: coleção de pontos de ônibus.
  */
 @Composable
 fun ExploreScreen(
@@ -85,6 +89,13 @@ fun ExploreScreen(
     onCheckIn: (String) -> Unit = {},
     onToggle3d: () -> Unit = {},
     rail: RailSummary = RailSummary.EMPTY,
+    bus: BusSummary = BusSummary.EMPTY,
+    busMessage: BusMessage? = null,
+    busBusy: Boolean = false,
+    onBusDecide: (Long, BusChoice, String) -> Unit = { _, _, _ -> },
+    onBusUndo: (Long) -> Unit = {},
+    onBusCheckIn: () -> Unit = {},
+    onBusDismiss: () -> Unit = {},
 ) {
     // onde você está agora (GPS a cada 15 s); sem fix ainda, o último ponto gravado
     val live = rememberHere(active = true)
@@ -96,7 +107,7 @@ fun ExploreScreen(
     val open = remember(summary) { summary.districts.filter { it.state != DistrictState.NOT_VISITED }.map { it.district.id }.toHashSet() }
     val shownHotspots = remember(hotspots, open) { hotspots.views.filter { it.district in open } }
     val pickedHotspot = shownHotspots.firstOrNull { it.hotspot.id == hotspotId }
-    // três mapas que não se misturam: 0 = RUAS, 1 = REGIÕES, 2 = LINHAS
+    // quatro mapas que não se misturam: 0 = RUAS, 1 = REGIÕES, 2 = LINHAS, 3 = ÔNIBUS
     var mapTab by rememberSaveable { mutableStateOf(1) }
     val streetsMode = mapTab == 0
     Column(Modifier.fillMaxSize()) {
@@ -104,6 +115,16 @@ fun ExploreScreen(
             Segment("RUAS", on = mapTab == 0, modifier = Modifier.weight(1f)) { mapTab = 0 }
             Segment("REGIÕES", on = mapTab == 1, modifier = Modifier.weight(1f)) { mapTab = 1 }
             Segment("LINHAS", on = mapTab == 2, modifier = Modifier.weight(1f)) { mapTab = 2 }
+            Segment("ÔNIBUS", on = mapTab == 3, modifier = Modifier.weight(1f)) { mapTab = 3 }
+        }
+        if (mapTab == 3) {
+            BusPanel(
+                bus = bus, message = busMessage, busy = busBusy, autoZoom = settings.autoZoom, here = here,
+                animateCamera = Effect.CAMERA in settings.effects, threeD = settings.explore3d, onToggle3d = onToggle3d,
+                onDecide = onBusDecide, onUndo = onBusUndo, onCheckIn = onBusCheckIn, onDismiss = onBusDismiss,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            return@Column
         }
         if (mapTab == 2) {
             LinesPanel(

@@ -5,10 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lhpalma.walkerias.app
 import dev.lhpalma.walkerias.data.Summaries
+import dev.lhpalma.walkerias.data.bus.BusRepository
 import dev.lhpalma.walkerias.data.hotspots.HotspotRepository
 import dev.lhpalma.walkerias.data.rail.RailRepository
 import dev.lhpalma.walkerias.data.regions.RegionRepository
 import dev.lhpalma.walkerias.data.streets.StreetRepository
+import dev.lhpalma.walkerias.domain.bus.BusChoice
+import dev.lhpalma.walkerias.domain.bus.BusSummary
 import dev.lhpalma.walkerias.domain.explore.ExploreSummary
 import dev.lhpalma.walkerias.domain.hotspots.CheckInResult
 import dev.lhpalma.walkerias.domain.hotspots.HotspotsSummary
@@ -32,6 +35,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     private val exploreDao = db.exploreDao()
     private val railDao = db.railDao()
     private val hotspotDao = db.hotspotDao()
+    private val busDao = db.busDao()
     private val settings = ctx.app.settings
 
     /** Quadrados liberados (para a névoa). */
@@ -68,6 +72,17 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
 
     val checkIn = MutableStateFlow(CheckInState())
 
+    /** Coleção de ônibus. */
+    val bus: StateFlow<BusSummary> = combine(
+        BusRepository.network, busDao.observeStops(), busDao.observeCheckIns(), busDao.observeHops(), busDao.observePending(),
+    ) { net, stops, checks, hops, pending -> Summaries.bus(net, stops, checks, hops, pending) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BusSummary.EMPTY)
+
+    /** Aviso da última ação no ônibus (resposta ou check-in); [undo] = início da viagem respondida. */
+    val busMessage = MutableStateFlow<BusMessage?>(null)
+    val busBusy = MutableStateFlow(false)
+
     /** Último ponto gravado, para centralizar o Explorar e baixar a cidade de onde você está. */
     val lastPoint = MutableStateFlow<LatLng?>(null)
 
@@ -76,6 +91,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             StreetRepository.load(ctx, RegionRepository.load(ctx))
             HotspotRepository.load(ctx)
             RailRepository.load(ctx)
+            BusRepository.load(ctx)
             db.trackDao().latest()?.let { lastPoint.value = LatLng(it.lat, it.lon) }
         }
     }
@@ -102,6 +118,27 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         }
         RegionRepository.request(ctx, p.lat, p.lon, settings.current().regionsWifiOnly, force = true)
     }
+
+    /** Responde uma viagem "a confirmar". */
+    fun busDecide(startMillis: Long, choice: BusChoice, text: String) = viewModelScope.launch {
+        busBusy.value = true
+        try { BusRepository.decide(ctx, startMillis, choice) } finally { busBusy.value = false }
+        busMessage.value = BusMessage(text, undo = startMillis)
+    }
+
+    fun busUndo(startMillis: Long) = viewModelScope.launch {
+        busBusy.value = true
+        try { BusRepository.undo(ctx, startMillis) } finally { busBusy.value = false }
+        busMessage.value = BusMessage("Resposta desfeita: a viagem voltou para \"a confirmar\".")
+    }
+
+    fun busCheckIn() = viewModelScope.launch {
+        busBusy.value = true
+        val r = try { BusRepository.checkIn(ctx) } finally { busBusy.value = false }
+        busMessage.value = BusMessage(busCheckInText(r, BusRepository.network.value))
+    }
+
+    fun dismissBusMessage() { busMessage.value = null }
 
     fun setExplore3d(v: Boolean) = viewModelScope.launch { settings.setExplore3d(v) }
 }
